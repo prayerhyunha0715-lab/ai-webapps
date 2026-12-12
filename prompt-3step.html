@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>프롬프트 3공식 연습기</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f7fb, #13161e);
+  --card: light-dark(#ffffff, #1e232f);
+  --soft: light-dark(#edf1f7, #293040);
+  --ink: light-dark(#1a202c, #f1f5f9);
+  --sub: light-dark(#5c667a, #9ba6ba);
+  --line: light-dark(#222a3a, #3e4960);
+  --c1: #2563eb;
+  --c2: #16a34a;
+  --c3: #f97316;
+  --shadow: light-dark(rgba(26,32,44,.88), rgba(0,0,0,.65));
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  line-height: 1.5;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  padding: 12px 12px calc(28px + env(safe-area-inset-bottom));
+}
+body.proj .step-grid { grid-template-columns: 1fr; }
+body.proj .prompt-out { font-size: clamp(20px, 3vw, 26px); padding: 20px; }
+
+h1, h2, h3, .jua { font-family: Jua, Pretendard, sans-serif; font-weight: 400; }
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+button {
+  font: inherit; color: inherit; cursor: pointer;
+  border: 2.5px solid var(--line); background: var(--card);
+  border-radius: 13px; box-shadow: 3px 3px 0 var(--shadow);
+  transition: transform .1s, box-shadow .1s;
+}
+button:active:not(:disabled) { transform: translate(2px,2px); box-shadow: 1px 1px 0 var(--shadow); }
+
+.app { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.logo {
+  width: 40px; height: 40px; border-radius: 12px; background: #facc15;
+  border: 2.5px solid var(--line); box-shadow: 3px 3px 0 var(--shadow);
+  display: grid; place-items: center; font-size: 22px;
+}
+.brand h1 { margin: 0; font-size: clamp(20px, 4.6vw, 26px); line-height: 1.1; }
+.brand .sub { font-size: 12px; color: var(--sub); }
+.top-btns { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.icon-btn { min-height: 38px; padding: 0 11px; font-size: 13px; font-weight: 700; }
+.icon-btn.on { background: var(--c1); color: #fff; }
+
+.timer-bar {
+  background: var(--card); border: 2.5px solid var(--line); border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--shadow); padding: 10px 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.timer-num { font-size: 26px; font-weight: 800; color: var(--c3); }
+.timer-btns { display: flex; gap: 6px; }
+.timer-btns button { padding: 6px 12px; font-size: 13px; font-weight: 700; }
+
+.step-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;
+}
+.step-card {
+  background: var(--card); border: 2.5px solid var(--line); border-radius: 18px;
+  box-shadow: 4px 4px 0 var(--shadow); padding: 14px;
+}
+.step-tag {
+  display: inline-block; padding: 3px 10px; border-radius: 99px;
+  color: #fff; font-size: 12px; font-weight: 800; margin-bottom: 6px;
+}
+.t1 { background: var(--c1); }
+.t2 { background: var(--c2); }
+.t3 { background: var(--c3); }
+.step-card h2 { margin: 0 0 8px; font-size: 19px; }
+.step-card textarea {
+  width: 100%; min-height: 68px; padding: 10px 12px;
+  border-radius: 12px; border: 2.2px solid var(--line);
+  background: light-dark(#ffffff, #141821); color: var(--ink); font: inherit; font-size: 15px;
+  margin-bottom: 8px; resize: vertical;
+}
+.step-card textarea:focus {
+  outline: none; border-color: var(--c1);
+}
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  padding: 5px 10px; font-size: 12.5px; font-weight: 700;
+  border-radius: 99px; background: var(--soft); box-shadow: none; border-width: 1.8px;
+}
+
+.result-panel {
+  background: var(--card); border: 2.5px solid var(--line); border-radius: 20px;
+  box-shadow: 5px 5px 0 var(--shadow); padding: 16px;
+}
+.prompt-out {
+  background: var(--soft); border: 2px solid var(--line); border-radius: 14px;
+  padding: 15px; font-size: 17px; font-weight: 600; min-height: 92px;
+  white-space: pre-line; margin: 10px 0;
+}
+.hl1 { color: var(--c1); font-weight: 800; }
+.hl2 { color: var(--c2); font-weight: 800; }
+.hl3 { color: var(--c3); font-weight: 800; }
+.res-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.res-btns button { flex: 1 1 120px; min-height: 44px; font-size: 14px; font-weight: 700; }
+.res-btns .pri { background: var(--c1); color: #fff; }
+.copy-box {
+  width: 100%; margin-top: 8px; padding: 9px; border-radius: 10px;
+  border: 2px dashed var(--c1); background: var(--soft); color: var(--ink);
+  font: inherit; font-size: 13px; display: none;
+}
+.copy-box.show { display: block; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">💡</div>
+      <div>
+        <h1>프롬프트 3공식 연습기</h1>
+        <div class="sub">역할 · 상황 · 형태 3단계로 AI에게 똑똑하게 질문하기</div>
+      </div>
+    </div>
+    <div class="top-btns">
+      <button class="icon-btn" id="btnSample" type="button">🎲 랜덤 예시</button>
+      <button class="icon-btn" id="btnProj" type="button">🖥️ 프로젝터 큰 화면</button>
+    </div>
+  </header>
+
+  <section class="timer-bar">
+    <div>
+      <b style="font-size:14px;">⏱️ 실습 3분 타이머</b>
+      <div class="timer-num mono" id="timerNum">03:00</div>
+    </div>
+    <div style="font-size:13px;font-weight:700;color:var(--c1);" id="missionTxt">🎯 미션: 우리 반 웹앱 아이디어 물어보기</div>
+    <div class="timer-btns">
+      <button id="btnMission" type="button" style="background:light-dark(#eef2ff,#262d47);">🎯 미션 뽑기</button>
+      <button id="tStart" type="button" style="background:var(--c3);color:#fff;">▶ 시작</button>
+      <button id="tPause" type="button">⏸ 정지</button>
+      <button id="tReset" type="button">↺ 3분</button>
+    </div>
+  </section>
+
+  <main class="step-grid">
+    <section class="step-card">
+      <span class="step-tag t1">1단계 · 역할 (최대 30점)</span>
+      <h2>✍️ AI에게 어떤 역할을 줄까요?</h2>
+      <textarea id="inRole" placeholder="직접 적어 보세요! (예: 10년 경력의 다정한 초등학교 과학 선생님)"></textarea>
+      <details style="font-size:12px;color:var(--sub);">
+        <summary style="cursor:pointer;font-weight:700;">💡 막힐 때만 참고 예시 보기</summary>
+        <div class="chips" data-target="inRole" style="margin-top:6px;">
+          <button class="chip" type="button">친절한 초등학교 선생님</button>
+          <button class="chip" type="button">재미있는 동화 작가</button>
+          <button class="chip" type="button">요리 연구가 셰프</button>
+          <button class="chip" type="button">웹앱 개발자</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="step-card">
+      <span class="step-tag t2">2단계 · 상황 (최대 35점)</span>
+      <h2>✍️ 누구에게, 어떤 상황인가요?</h2>
+      <textarea id="inCtx" placeholder="직접 적어 보세요! (예: 코딩을 처음 배우는 초등 5학년에게 반복문 원리를 설명하는 상황)"></textarea>
+      <details style="font-size:12px;color:var(--sub);">
+        <summary style="cursor:pointer;font-weight:700;">💡 막힐 때만 참고 예시 보기</summary>
+        <div class="chips" data-target="inCtx" style="margin-top:6px;">
+          <button class="chip" type="button">초6 학생에게 쉽게 설명하기</button>
+          <button class="chip" type="button">비 오는 날 집에서 할 놀이 추천</button>
+          <button class="chip" type="button">반 친구들과 즐길 퀴즈 만들기</button>
+        </div>
+      </details>
+    </section>
+
+    <section class="step-card">
+      <span class="step-tag t3">3단계 · 형태 (최대 35점)</span>
+      <h2>✍️ 어떤 모양으로 답을 받을까요?</h2>
+      <textarea id="inFmt" placeholder="직접 적어 보세요! (예: 쉬운 말로 3단계 순서표와 생활 예시 2개를 넣어 정리해 줘)"></textarea>
+      <details style="font-size:12px;color:var(--sub);">
+        <summary style="cursor:pointer;font-weight:700;">💡 막힐 때만 참고 예시 보기</summary>
+        <div class="chips" data-target="inFmt" style="margin-top:6px;">
+          <button class="chip" type="button">3줄 요약 + 표로 정리</button>
+          <button class="chip" type="button">O/X 퀴즈 3문제로 내줘</button>
+          <button class="chip" type="button">버튼 누르는 웹앱 HTML로 만들어줘</button>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <section class="result-panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <b style="font-size:16px;">✨ 완성된 AI 프롬프트</b>
+      <span id="scoreBadge" style="font-size:13px;font-weight:800;padding:3px 10px;border-radius:99px;background:light-dark(#dcfce7,#163623);color:#16a34a;">완성도 100점!</span>
+    </div>
+    <div style="height:8px;background:var(--soft);border-radius:99px;overflow:hidden;margin:8px 0 4px;">
+      <div id="scoreBar" style="height:100%;width:100%;background:linear-gradient(90deg,var(--c1),var(--c2));transition:width .3s;"></div>
+    </div>
+    <div id="scoreTip" style="font-size:12px;color:var(--sub);margin-bottom:6px;"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+      <span style="font-size:12px;font-weight:700;color:var(--sub);align-self:center;">+ 한 줄 보강:</span>
+      <button type="button" class="chip bonus-chip" data-add="초등학생도 이해할 수 있는 쉬운 말로">+ 쉬운 말</button>
+      <button type="button" class="chip bonus-chip" data-add="핵심만 표로 정리해서">+ 표 정리</button>
+      <button type="button" class="chip bonus-chip" data-add="예시 2개를 함께 넣어서">+ 예시 2개</button>
+      <button type="button" class="chip bonus-chip" data-add="바로 실행되는 단일 HTML 파일로">+ 단일 HTML</button>
+    </div>
+    <div class="prompt-out" id="promptOut"></div>
+    <div class="res-btns">
+      <button class="pri" id="btnCopy" type="button" style="white-space:nowrap;">📋 복사하기</button>
+      <button id="btnSavePrompt" type="button" style="white-space:nowrap;background:light-dark(#fef3c7,#3c2e12);">💾 발표함 저장</button>
+      <button id="btnClear" type="button" style="white-space:nowrap;">🗑 비우기</button>
+    </div>
+    <textarea class="copy-box" id="copyBox" rows="3" readonly></textarea>
+    <div id="savedWrap" style="margin-top:14px;border-top:2px dashed var(--line);padding-top:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <b style="font-size:14px;">📌 발표함 (저장한 프롬프트)</b>
+        <button id="btnClearSaved" type="button" style="padding:3px 9px;font-size:12px;border-radius:9px;">비우기</button>
+      </div>
+      <div id="savedList" style="display:flex;flex-direction:column;gap:7px;"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const inRole = $("#inRole");
+  const inCtx = $("#inCtx");
+  const inFmt = $("#inFmt");
+
+  function getPlain() {
+    const r = inRole.value.trim() || "(역할)";
+    const c = inCtx.value.trim() || "(상황)";
+    const f = inFmt.value.trim() || "(형태)";
+    return `너는 ${r}이야.\n지금 상황은 '${c}' 상황이야.\n이 내용을 ${f}!`;
+  }
+
+  function renderPrompt() {
+    const rv = inRole.value.trim();
+    const cv = inCtx.value.trim();
+    const fv = inFmt.value.trim();
+    const r = rv || "(역할을 적어 주세요)";
+    const c = cv || "(상황을 적어 주세요)";
+    const f = fv || "(형태를 적어 주세요)";
+    $("#promptOut").innerHTML =
+      `너는 <span class="hl1">${esc(r)}</span>이야.\n지금 상황은 '<span class="hl2">${esc(c)}</span>' 상황이야.\n이 내용을 <span class="hl3">${esc(f)}</span>!`;
+
+    let score = 0;
+    const tips = [];
+
+    // 1. 역할 평가 (최대 30)
+    if (rv.length === 0) {
+      tips.push("1단계(역할)를 직접 적어 보세요");
+    } else if (rv.length < 5) {
+      score += 12;
+      tips.push("역할 앞에 꾸며 주는 말(예: '친절한', '초등 전문')을 붙이면 더 좋아요");
+    } else if (!/(선생|교사|작가|셰프|전문가|개발자|박사|코치|상담|의사|친구|도우미|강사)/.test(rv) && rv.length < 10) {
+      score += 20;
+      tips.push("어떤 직업·전문가인지 구체적으로 쓰면 30점!");
+    } else {
+      score += 30;
+    }
+
+    // 2. 상황 평가 (최대 35)
+    if (cv.length === 0) {
+      tips.push("2단계(상황)를 직접 적어 보세요");
+    } else if (cv.length < 8) {
+      score += 12;
+      tips.push("상황에 '누구에게/왜 필요한지'를 조금 더 길게 써 보세요");
+    } else if (!/(학생|아이|초등|중등|어린이|친구|부모|수업|발표|집|학교|여행|요리|만들|설명|추천|준비|퀴즈)/.test(cv) && cv.length < 16) {
+      score += 22;
+      tips.push("대상이나 목적을 구체적으로 쓰면 35점!");
+    } else {
+      score += 35;
+    }
+
+    // 3. 형태 평가 (최대 35)
+    if (fv.length === 0) {
+      tips.push("3단계(형태)를 직접 적어 보세요");
+    } else {
+      let fScore = 10;
+      const hasNum = /\d/.test(fv);
+      const hasFmt = /(표|목록|단계|줄|요약|퀴즈|대본|HTML|웹앱|예시|카드|비교|질문|규칙|말투|쉽게)/i.test(fv);
+      if (hasNum) fScore += 12;
+      if (hasFmt) fScore += 13;
+      if (!hasNum) tips.push("3단계에 숫자(예: 3가지, 5줄)를 넣으면 정확해져요");
+      if (!hasFmt) tips.push("3단계에 형식(예: 표, 퀴즈, 예시, 쉽게)을 정해 보세요");
+      score += Math.min(35, fScore);
+    }
+
+    $("#scoreBar").style.width = score + "%";
+    $("#scoreBadge").textContent = `완성도 ${score}점`;
+    $("#scoreBadge").style.background = score >= 85 ? "light-dark(#dcfce7,#163623)" : score >= 50 ? "light-dark(#fef3c7,#3d3012)" : "light-dark(#fee2e2,#3b191d)";
+    $("#scoreBadge").style.color = score >= 85 ? "#16a34a" : score >= 50 ? "#d97706" : "#ef4444";
+    $("#scoreTip").textContent = score === 100
+      ? "✅ 완벽해요! 역할·대상·숫자·형식까지 빈틈없는 100점 프롬프트예요!"
+      : "💡 " + tips[0];
+  }
+  function esc(s) {
+    return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+
+  [inRole, inCtx, inFmt].forEach((el) => el.addEventListener("input", renderPrompt));
+  document.querySelectorAll(".chips").forEach((box) => {
+    const target = $("#" + box.dataset.target);
+    box.querySelectorAll(".chip").forEach((ch) => {
+      ch.addEventListener("click", () => {
+        target.value = ch.textContent;
+        renderPrompt();
+      });
+    });
+  });
+
+  const SAMPLES = [
+    ["재미있는 동화 작가", "7살 아이가 잠들기 전에 들을 이야기", "따뜻한 6문장 동화로 들려줘"],
+    ["웹앱 개발자", "우리 반 친구들이 쓸 점심 메뉴 투표 앱 만들기", "버튼만 누르면 되는 단일 HTML 파일로 만들어줘"],
+    ["과학 실험 선생님", "초등학생이 집에서 쉽게 따라 할 수 있는 실험", "준비물과 순서를 1, 2, 3 번호로 알려줘"]
+  ];
+  let sIdx = 0;
+  $("#btnSample").addEventListener("click", () => {
+    const s = SAMPLES[sIdx % SAMPLES.length];
+    sIdx++;
+    inRole.value = s[0]; inCtx.value = s[1]; inFmt.value = s[2];
+    renderPrompt();
+  });
+
+  $("#btnProj").addEventListener("click", () => {
+    document.body.classList.toggle("proj");
+    $("#btnProj").classList.toggle("on");
+  });
+
+  $("#btnCopy").addEventListener("click", () => {
+    const box = $("#copyBox");
+    box.value = getPlain();
+    box.classList.add("show");
+    box.select();
+    try { document.execCommand("copy"); } catch (_) {}
+  });
+
+  const MISSIONS = [
+    "🎯 미션: 우리 반 점심 메뉴 투표 웹앱 만들기",
+    "🎯 미션: 비 오는 날 교실 쉬는 시간 놀이 추천받기",
+    "🎯 미션: 초등학생이 이해할 수 있게 AI 원리 설명하기",
+    "🎯 미션: 친구 생일 축하 영상 대본 짜기"
+  ];
+  $("#btnMission").addEventListener("click", () => {
+    $("#missionTxt").textContent = MISSIONS[Math.floor(Math.random() * MISSIONS.length)];
+  });
+
+  document.querySelectorAll(".bonus-chip").forEach((b) => {
+    b.addEventListener("click", () => {
+      const add = b.dataset.add;
+      const cur = inFmt.value.trim();
+      if (!cur.includes(add)) {
+        inFmt.value = cur ? `${add} ${cur}` : add;
+        renderPrompt();
+      }
+    });
+  });
+
+  function getSaved() {
+    try { return JSON.parse(localStorage.getItem("prompt3_saved") || "[]"); }
+    catch (_) { return []; }
+  }
+  function renderSaved() {
+    const list = getSaved();
+    const el = $("#savedList");
+    if (list.length === 0) {
+      el.innerHTML = `<div style="font-size:13px;color:var(--sub);text-align:center;padding:8px;">아직 저장한 프롬프트가 없어요.</div>`;
+      return;
+    }
+    el.innerHTML = "";
+    list.forEach((item) => {
+      const d = document.createElement("div");
+      d.style.cssText = "padding:9px 11px;border-radius:12px;background:var(--soft);border:1.8px solid var(--line);cursor:pointer;font-size:13px;";
+      d.innerHTML = `<b>${esc(item.role)}</b> · <span style="color:var(--sub);">${esc(item.ctx)}</span>`;
+      d.addEventListener("click", () => {
+        inRole.value = item.role; inCtx.value = item.ctx; inFmt.value = item.fmt;
+        renderPrompt();
+      });
+      el.appendChild(d);
+    });
+  }
+
+  $("#btnSavePrompt").addEventListener("click", () => {
+    const list = getSaved();
+    list.unshift({ role: inRole.value.trim(), ctx: inCtx.value.trim(), fmt: inFmt.value.trim() });
+    localStorage.setItem("prompt3_saved", JSON.stringify(list.slice(0, 10)));
+    renderSaved();
+  });
+  $("#btnClearSaved").addEventListener("click", () => {
+    localStorage.removeItem("prompt3_saved");
+    renderSaved();
+  });
+  renderSaved();
+
+  $("#btnClear").addEventListener("click", () => {
+    inRole.value = ""; inCtx.value = ""; inFmt.value = "";
+    $("#copyBox").classList.remove("show");
+    renderPrompt();
+  });
+
+  // 3-minute timer
+  let sec = 180;
+  let timerId = null;
+  function renderTimer() {
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    $("#timerNum").textContent = `${m}:${s}`;
+  }
+  $("#tStart").addEventListener("click", () => {
+    if (timerId) return;
+    timerId = setInterval(() => {
+      if (sec > 0) { sec--; renderTimer(); }
+      else { clearInterval(timerId); timerId = null; }
+    }, 1000);
+  });
+  $("#tPause").addEventListener("click", () => {
+    clearInterval(timerId); timerId = null;
+  });
+  $("#tReset").addEventListener("click", () => {
+    clearInterval(timerId); timerId = null;
+    sec = 180; renderTimer();
+  });
+
+  renderPrompt();
+  renderTimer();
+})();
+</script>
+</body>
+</html>

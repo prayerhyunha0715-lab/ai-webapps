@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>현하쌤 AI·SW 웹앱 13종</title>
+<meta name="description" content="수업·게임·평가에 바로 쓰는 웹앱 13종 모음">
+<style>
+  :root{
+    --bg:#0b1020;
+    --bg2:#131a33;
+    --card:rgba(255,255,255,.06);
+    --card-hover:rgba(255,255,255,.11);
+    --line:rgba(255,255,255,.12);
+    --txt:#eef1ff;
+    --dim:#a6b0cf;
+    --accent:#7c9bff;
+    --accent2:#54e6c1;
+    --warm:#ffb457;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,-apple-system,sans-serif;
+    background:
+      radial-gradient(1100px 600px at 12% -8%, rgba(124,155,255,.28), transparent 62%),
+      radial-gradient(900px 520px at 92% 4%, rgba(84,230,193,.18), transparent 60%),
+      radial-gradient(800px 600px at 50% 110%, rgba(255,180,87,.12), transparent 65%),
+      linear-gradient(180deg,var(--bg) 0%, var(--bg2) 100%);
+    background-attachment:fixed;
+    color:var(--txt);
+    min-height:100vh;
+    line-height:1.55;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:34px 18px 64px}
+
+  header{text-align:center;margin-bottom:26px}
+  .badge{
+    display:inline-block;font-size:12.5px;letter-spacing:.08em;font-weight:700;
+    color:#0b1020;background:linear-gradient(135deg,var(--accent2),var(--accent));
+    padding:6px 13px;border-radius:999px;margin-bottom:14px;
+  }
+  h1{
+    font-size:clamp(26px,5.2vw,40px);line-height:1.22;margin:0 0 10px;font-weight:800;letter-spacing:-.02em;
+  }
+  h1 span{background:linear-gradient(120deg,#fff 10%,var(--accent) 55%,var(--accent2) 95%);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{margin:0 auto;max-width:560px;color:var(--dim);font-size:15px}
+
+  .search{margin:26px auto 6px;max-width:460px;position:relative}
+  .search input{
+    width:100%;padding:13px 16px 13px 42px;border-radius:14px;border:1px solid var(--line);
+    background:rgba(255,255,255,.07);color:var(--txt);font-size:15px;font-family:inherit;outline:none;
+    transition:.2s;
+  }
+  .search input::placeholder{color:#8892b0}
+  .search input:focus{border-color:var(--accent);background:rgba(255,255,255,.1);box-shadow:0 0 0 3px rgba(124,155,255,.16)}
+  .search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);opacity:.55}
+
+  section{margin-top:38px}
+  .sec-head{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;flex-wrap:wrap}
+  h2{font-size:19px;margin:0;font-weight:800;letter-spacing:-.01em}
+  .count{font-size:13px;color:var(--dim);font-weight:600}
+  .sec-desc{margin:2px 0 16px;color:var(--dim);font-size:13.5px}
+
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(248px,1fr))}
+
+  a.card{
+    display:flex;flex-direction:column;gap:6px;text-decoration:none;color:inherit;
+    background:var(--card);border:1px solid var(--line);border-radius:18px;padding:17px 17px 15px;
+    transition:transform .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease;
+    position:relative;overflow:hidden;
+  }
+  a.card::after{
+    content:"";position:absolute;inset:0;border-radius:18px;pointer-events:none;
+    background:linear-gradient(140deg,rgba(255,255,255,.10),transparent 45%);opacity:0;transition:.16s;
+  }
+  a.card:hover{transform:translateY(-3px);background:var(--card-hover);border-color:rgba(124,155,255,.55);
+    box-shadow:0 12px 30px -12px rgba(0,0,0,.6)}
+  a.card:hover::after{opacity:1}
+  a.card:active{transform:translateY(-1px)}
+  .icon{font-size:27px;line-height:1;margin-bottom:2px}
+  .c-title{font-size:16.5px;font-weight:800;letter-spacing:-.01em;display:flex;align-items:center;gap:6px}
+  .c-desc{font-size:13.3px;color:var(--dim);min-height:2.6em}
+  .tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+  .tag{font-size:11px;font-weight:700;color:#c9d5ff;background:rgba(124,155,255,.16);
+    border:1px solid rgba(124,155,255,.28);padding:2.5px 8px;border-radius:999px}
+  .tag.g{color:#b8f7e8;background:rgba(84,230,193,.13);border-color:rgba(84,230,193,.26)}
+  .tag.w{color:#ffe0b8;background:rgba(255,180,87,.13);border-color:rgba(255,180,87,.26)}
+  .go{margin-top:8px;font-size:13px;font-weight:800;color:var(--accent)}
+  a.card:hover .go{color:var(--accent2)}
+
+  .empty{display:none;text-align:center;color:var(--dim);padding:36px 0;font-size:14px}
+
+  footer{margin-top:52px;padding-top:22px;border-top:1px solid var(--line);text-align:center;color:#7f8aab;font-size:12.5px}
+  footer b{color:#aab6d8}
+  @media (max-width:420px){
+    .wrap{padding:26px 14px 52px}
+    .grid{grid-template-columns:1fr}
+    .c-desc{min-height:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="badge">HYUNHA · AI &amp; SW CLASS</div>
+    <h1><span>수업에 바로 쓰는<br>웹앱 13종</span></h1>
+    <p class="sub">설치 없이 브라우저에서 바로 실행됩니다. 카드를 누르면 열리고, 돌아올 때는 브라우저의 ← 뒤로 가기를 누르세요.</p>
+  </header>
+
+  <div class="search">
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+    <input id="q" type="search" placeholder="웹앱 이름으로 찾기 (예: 로봇, 퀴즈, 피아노)" autocomplete="off">
+  </div>
+
+  <section id="sec-new">
+    <div class="sec-head"><h2>🎮 신규 게임 5종</h2><span class="count">5개</span></div>
+    <p class="sec-desc">3D·음악·추격 액션 — 쉬는 시간과 동기 유발용</p>
+    <div class="grid">
+
+      <a class="card" href="./anime-piano-studio.html" data-key="피아노 리듬 음악 애니메이션 anime piano studio">
+        <div class="icon">🎹</div>
+        <div class="c-title">애니 피아노 스튜디오</div>
+        <div class="c-desc">건반을 누르면 불빛과 애니메이션 효과가 터지는 리듬 미니게임.</div>
+        <div class="tags"><span class="tag g">음악</span><span class="tag">리듬</span><span class="tag">터치</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./anime-rivals.html" data-key="3d fps 아레나 슈팅 anime rivals">
+        <div class="icon">⚔️</div>
+        <div class="c-title">아니메 라이벌즈</div>
+        <div class="c-desc">셀 셰이딩 3D 아레나에서 펼치는 1:1 슈팅 대결.</div>
+        <div class="tags"><span class="tag g">3D</span><span class="tag">대전</span><span class="tag">키보드</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./police-puppy.html" data-key="강아지 경찰 추격 액션 police puppy">
+        <div class="icon">🐶</div>
+        <div class="c-title">폴리스 멍멍이 출동!</div>
+        <div class="c-desc">귀여운 경찰 강아지가 되어 도망치는 범인을 쫓는 추격 액션.</div>
+        <div class="tags"><span class="tag g">액션</span><span class="tag">추격</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./happy-pig-farm.html" data-key="돼지 목장 키우기 육성 happy pig farm">
+        <div class="icon">🐷</div>
+        <div class="c-title">꿀꿀이 해피 목장</div>
+        <div class="c-desc">돼지우리를 꾸미고 먹이를 주며 키우는 힐링 육성 게임.</div>
+        <div class="tags"><span class="tag g">육성</span><span class="tag">힐링</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./neon-horizon-drive.html" data-key="3d 드라이빙 자동차 레이싱 neon horizon drive">
+        <div class="icon">🏎️</div>
+        <div class="c-title">네온 호라이즌 드라이브</div>
+        <div class="c-desc">네온 빛 도로를 달리는 3D 드라이빙. 게임패드도 지원.</div>
+        <div class="tags"><span class="tag g">3D</span><span class="tag">레이싱</span><span class="tag">패드</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+    </div>
+  </section>
+
+  <section id="sec-class">
+    <div class="sec-head"><h2>📚 수업·게임·평가 웹앱 8종</h2><span class="count">8개</span></div>
+    <p class="sec-desc">AI·SW 개념 익히기부터 발표 평가까지 — 차시에 맞춰 골라 쓰기</p>
+    <div class="grid">
+
+      <a class="card" href="./robot-path-puzzle.html" data-key="로봇 길찾기 퍼즐 순차 알고리즘 robot path puzzle">
+        <div class="icon">🤖</div>
+        <div class="c-title">로봇 길찾기 퍼즐</div>
+        <div class="c-desc">명령 블록을 쌓아 로봇을 목표까지 이동시키는 순차 알고리즘 놀이.</div>
+        <div class="tags"><span class="tag g">알고리즘</span><span class="tag">순차</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./shortest-path-delivery.html" data-key="최단 경로 배달 대작전 그래프 효율 shortest path delivery">
+        <div class="icon">⚡</div>
+        <div class="c-title">최단 경로 배달 대작전</div>
+        <div class="c-desc">배달지를 가장 빠르게 도는 경로를 찾으며 효율을 비교하는 게임.</div>
+        <div class="tags"><span class="tag g">알고리즘</span><span class="tag">최단경로</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./prompt-3step.html" data-key="프롬프트 3공식 연습기 생성형 ai prompt 3step">
+        <div class="icon">💡</div>
+        <div class="c-title">프롬프트 3공식 연습기</div>
+        <div class="c-desc">역할·상황·요청 세 칸을 채워 좋은 프롬프트를 완성하는 연습 도구.</div>
+        <div class="tags"><span class="tag g">생성형 AI</span><span class="tag">프롬프트</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./voice-studio.html" data-key="음성 인식 말하기 스튜디오 voice studio">
+        <div class="icon">🎙️</div>
+        <div class="c-title">말로 하면 뚝딱! 음성 스튜디오</div>
+        <div class="c-desc">마이크에 말하면 글로 바뀌는 음성 인식 체험 스튜디오.</div>
+        <div class="tags"><span class="tag g">음성인식</span><span class="tag">AI</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./ai-ethics-ox.html" data-key="ai 윤리 ox 퀴즈 판단 ethics">
+        <div class="icon">⚖️</div>
+        <div class="c-title">AI 윤리 O/X 퀴즈</div>
+        <div class="c-desc">AI를 바르게 쓰는 방법을 O/X로 맞혀 보는 윤리 퀴즈.</div>
+        <div class="tags"><span class="tag w">AI 윤리</span><span class="tag">퀴즈</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./robot-safety-qa.html" data-key="로봇 안전수칙 qa 질문 답변 safety">
+        <div class="icon">🦾</div>
+        <div class="c-title">로봇 작업구역 안전수칙 Q&amp;A</div>
+        <div class="c-desc">로봇과 함께 일할 때 지켜야 할 안전수칙을 묻고 답하는 카드.</div>
+        <div class="tags"><span class="tag w">안전교육</span><span class="tag">Q&amp;A</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./sky-cooking.html" data-key="하늘 요리 드론 음식 sky cooking">
+        <div class="icon">🍳</div>
+        <div class="c-title">하늘에서 요리가 뚝</div>
+        <div class="c-desc">하늘을 나는 주방에서 재료를 골라 요리를 완성하는 상상 놀이.</div>
+        <div class="tags"><span class="tag g">창의</span><span class="tag">놀이</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+      <a class="card" href="./webapp-award.html" data-key="웹앱 어워드 평가 심사 발표 award 평가">
+        <div class="icon">🏆</div>
+        <div class="c-title">웹앱 어워드 평가</div>
+        <div class="c-desc">친구들이 만든 웹앱을 항목별로 심사하고 점수를 주는 발표 평가 도구.</div>
+        <div class="tags"><span class="tag w">평가</span><span class="tag">발표</span></div>
+        <div class="go">열기 →</div>
+      </a>
+
+    </div>
+  </section>
+
+  <p class="empty" id="empty">검색 결과가 없습니다. 다른 낱말로 찾아보세요.</p>
+
+  <footer>
+    <b>현하쌤 AI·SW 웹앱 13종</b> · GitHub Pages에서 바로 열립니다<br>
+    수업·게임·평가용으로 만든 웹앱 모음 · 태블릿·PC 모두 OK
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  var q = document.getElementById('q');
+  var cards = Array.prototype.slice.call(document.querySelectorAll('a.card'));
+  var sections = [document.getElementById('sec-new'), document.getElementById('sec-class')];
+  var empty = document.getElementById('empty');
+
+  function filter(){
+    var term = q.value.trim().toLowerCase();
+    var shown = 0;
+    cards.forEach(function(c){
+      var hay = (c.dataset.key + ' ' + c.textContent).toLowerCase();
+      var hit = !term || hay.indexOf(term) !== -1;
+      c.style.display = hit ? '' : 'none';
+      if(hit) shown++;
+    });
+    sections.forEach(function(s){
+      var vis = s.querySelectorAll('a.card:not([style*="display: none"])').length;
+      s.style.display = vis ? '' : 'none';
+    });
+    empty.style.display = shown ? 'none' : 'block';
+  }
+  q.addEventListener('input', filter);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>폴리스 멍멍이 출동! - 경찰 강아지 추격 액션</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background-color: #0f172a;
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+        .font-jua {
+            font-family: 'Jua', sans-serif;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .police-panel {
+            background: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 2px solid rgba(56, 189, 248, 0.45);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+        }
+        .action-btn {
+            transition: transform 0.06s ease, box-shadow 0.06s ease, filter 0.08s ease;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.45);
+        }
+        .action-btn:active, .action-btn.pressed {
+            transform: translateY(4px) scale(0.97);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+            filter: brightness(1.15);
+        }
+        @keyframes sirenFlash {
+            0%, 100% { box-shadow: 0 0 18px rgba(239, 68, 68, 0.75); border-color: #f87171; }
+            50% { box-shadow: 0 0 22px rgba(59, 130, 246, 0.85); border-color: #60a5fa; }
+        }
+        .siren-border {
+            animation: sirenFlash 0.9s infinite;
+        }
+        @keyframes toastDrop {
+            0% { transform: translate(-50%, -14px) scale(0.92); opacity: 0; }
+            15% { transform: translate(-50%, 0) scale(1.03); opacity: 1; }
+            85% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -10px) scale(0.95); opacity: 0; }
+        }
+        .toast-anim {
+            animation: toastDrop 2.1s ease forwards;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-dvh overflow-hidden text-white">
+
+    <!-- 메인 2D 아케이드 출동 캔버스 -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 상단 HUD: 출동 스테이지 / 체포 수 / 남은 시간 / 사이렌 & 사운드 -->
+    <header class="absolute top-0 left-0 right-0 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10" style="padding-top: calc(10px + env(safe-area-inset-top, 0px));">
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <div class="police-panel siren-border rounded-2xl px-3.5 py-2 flex items-center gap-2">
+                <span class="text-xl sm:text-2xl">🚨</span>
+                <div>
+                    <div class="text-[10px] font-bold text-sky-300 leading-none">출동 구역</div>
+                    <div id="hud-stage" class="font-jua text-lg sm:text-xl text-white leading-tight">1구역 · 해피파크</div>
+                </div>
+            </div>
+
+            <div class="police-panel rounded-2xl px-3.5 py-2 flex items-center gap-2">
+                <span class="text-xl sm:text-2xl">🦹</span>
+                <div>
+                    <div class="text-[10px] font-bold text-amber-300 leading-none">도둑 체포</div>
+                    <div class="font-jua text-lg sm:text-xl text-emerald-300 leading-tight">
+                        <span id="hud-caught">0</span> / <span id="hud-target">5</span>명
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 중앙 타이머 & 점수 -->
+        <div class="police-panel rounded-2xl px-4 py-2 flex items-center gap-4 sm:gap-6 pointer-events-auto">
+            <div class="text-center">
+                <div class="text-[10px] font-bold text-rose-300">남은 시간</div>
+                <div id="hud-time" class="font-jua text-xl sm:text-2xl text-amber-300">60.0s</div>
+            </div>
+            <div class="h-7 w-px bg-slate-700"></div>
+            <div class="text-center">
+                <div class="text-[10px] font-bold text-sky-300">점수</div>
+                <div id="hud-score" class="font-jua text-xl sm:text-2xl text-white">0</div>
+            </div>
+        </div>
+
+        <!-- 우측 사운드 토글 -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-sound" type="button" class="police-panel action-btn px-3 py-2 rounded-2xl font-jua text-base text-sky-200 cursor-pointer" title="효과음 켜기/끄기">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- 출동 알림 토스트 -->
+    <div id="toast-layer" class="fixed top-20 left-1/2 z-30 pointer-events-none"></div>
+
+    <!-- 하단 컨트롤러: 가상 조이스틱(좌측) + 짖기/터보 대시 버튼(우측) -->
+    <footer class="absolute bottom-0 left-0 right-0 p-3 sm:p-5 flex items-end justify-between gap-3 pointer-events-none z-20" style="padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));">
+        <!-- 좌측: 가상 스틱 패드 (터치/마우스 드래그 또는 WASD/방향키) -->
+        <div id="joystick-zone" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-slate-900/65 border-2 border-sky-400/50 backdrop-blur-md flex items-center justify-center pointer-events-auto touch-none shadow-xl">
+            <div class="text-[10px] font-bold text-sky-300/70 absolute top-2">MOVE</div>
+            <div id="joystick-knob" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 border-2 border-white shadow-lg flex items-center justify-center text-xl">
+                🐾
+            </div>
+        </div>
+
+        <!-- 중앙 힌트 배지 -->
+        <div class="hidden md:block police-panel rounded-full px-4 py-1.5 text-xs font-bold text-slate-200 mb-2">
+            WASD / 방향키 / 스틱 이동 · <span class="text-amber-300">Space / 터보 버튼</span> 경찰 대시 · <span class="text-sky-300">E / 짖기 버튼</span> 탐색 멍!
+        </div>
+
+        <!-- 우측: 짖기(탐색/기절) & 사이렌 터보 대시 -->
+        <div class="flex items-center gap-2.5 sm:gap-3 pointer-events-auto">
+            <button id="btn-bark" type="button" class="action-btn w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-b from-amber-400 to-orange-600 border-2 border-amber-200 text-slate-950 flex flex-col items-center justify-center cursor-pointer">
+                <span class="text-2xl sm:text-3xl leading-none">🐶</span>
+                <span class="font-jua text-base sm:text-lg leading-tight mt-1">멍! 탐색</span>
+                <span id="bark-cd-label" class="text-[10px] font-black text-amber-950/80">E / 클릭</span>
+            </button>
+
+            <button id="btn-dash" type="button" class="action-btn w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-gradient-to-b from-rose-500 via-red-600 to-blue-700 border-2 border-sky-200 text-white flex flex-col items-center justify-center cursor-pointer">
+                <span class="text-2xl sm:text-3xl leading-none">🚨</span>
+                <span class="font-jua text-lg sm:text-xl leading-tight mt-1">사이렌 대시</span>
+                <span id="dash-cd-label" class="text-[10px] font-black text-sky-100">Space</span>
+            </button>
+        </div>
+    </footer>
+
+    <!-- 시작 / 클리어 / 시간초과 모달 -->
+    <div id="modal-overlay" class="absolute inset-0 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 z-40">
+        <div class="police-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center">
+            <div class="inline-block px-3.5 py-1 rounded-full bg-rose-500/25 border border-rose-400/50 text-rose-200 text-xs font-bold mb-2">
+                K-9 POLICE DISPATCH ARCADE
+            </div>
+            <h1 id="modal-title" class="font-jua text-4xl sm:text-5xl text-white drop-shadow-[0_4px_0_rgba(37,99,235,0.85)] mb-1">
+                폴리스 멍멍이 출동!
+            </h1>
+            <p id="modal-desc" class="text-slate-200 text-xs sm:text-sm mb-5 leading-relaxed">
+                도둑들이 훔친 보물 가방을 들고 도망치고 있어요! 경찰 모자를 쓴 용맹한 멍멍이를 조종해 도둑을 쫓아가 체포하고, <strong>🦴 황금 뼈다귀</strong>를 모아 점수를 올리세요!
+            </p>
+
+            <div id="modal-stats" class="hidden bg-slate-900/80 rounded-2xl p-3.5 mb-5 border border-slate-700 grid grid-cols-3 gap-2">
+                <div>
+                    <div class="text-[11px] text-slate-400">최종 점수</div>
+                    <div id="stat-score" class="font-jua text-2xl text-amber-300">0</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400">체포 도둑</div>
+                    <div id="stat-caught" class="font-jua text-2xl text-emerald-300">0명</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-slate-400">최고 기록</div>
+                    <div id="stat-best" class="font-jua text-2xl text-sky-300">0</div>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/70 rounded-2xl p-3.5 mb-5 text-left text-xs text-slate-200 space-y-1.5 border border-slate-800">
+                <div>🐾 <strong class="text-sky-300">이동:</strong> 화면 좌측 스틱 드래그 또는 <strong class="text-white">WASD / 방향키</strong></div>
+                <div>🚨 <strong class="text-rose-300">사이렌 대시:</strong> <strong class="text-white">Space / 대시 버튼</strong>으로 초고속 질주 & 도둑 체포!</div>
+                <div>🐶 <strong class="text-amber-300">멍! 탐색:</strong> <strong class="text-white">E / 멍! 버튼</strong>으로 주변 도둑 위치 표시 & 발걸음 느리게 만들기!</div>
+            </div>
+
+            <button id="btn-start" type="button" class="action-btn w-full py-4 rounded-2xl bg-gradient-to-r from-sky-400 via-blue-600 to-indigo-600 text-white font-jua text-2xl tracking-wide cursor-pointer">
+                긴급 출동 시작! 🚨
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 폴리스 멍멍이 출동! (Police Puppy Dispatch!)
+         * - 2D 톱다운 아케이드 추격 & 체포 액션 게임
+         * - 경찰 강아지 프레임 애니메이션(귀 펄럭임, 꼬리 흔들기, 경찰 모자 & 배지, 사이렌 대시 잔상)
+         * - 도둑 AI(도주 경로 회피, 보물 가방 드롭) & 멍! 음파 탐색기
+         * - Web Audio API 경찰 사이렌, 강아지 멍멍 소리, 체포 사운드
+         */
+
+        const STAGES = [
+            { name: '1구역 · 해피파크', target: 5, time: 60, thiefSpeed: 118, groundA: '#3f6212', groundB: '#365314', road: '#334155', line: '#e2e8f0' },
+            { name: '2구역 · 선셋 다운타운', target: 7, time: 60, thiefSpeed: 142, groundA: '#475569', groundB: '#334155', road: '#1e293b', line: '#facc15' },
+            { name: '3구역 · 미드나잇 네온가', target: 9, time: 65, thiefSpeed: 166, groundA: '#1e1b4b', groundB: '#172554', road: '#0f172a', line: '#38bdf8' }
+        ];
+
+        class PoliceAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            playBark() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                [0, 0.14].forEach((offset, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    const f = i === 0 ? 320 : 370;
+                    osc.frequency.setValueAtTime(f, now + offset);
+                    osc.frequency.exponentialRampToValueAtTime(f * 1.45, now + offset + 0.045);
+                    osc.frequency.exponentialRampToValueAtTime(f * 0.72, now + offset + 0.1);
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.value = 900;
+
+                    gain.gain.setValueAtTime(0.16, now + offset);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.11);
+
+                    osc.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + offset);
+                    osc.stop(now + offset + 0.12);
+                });
+            }
+            playDash() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.linearRampToValueAtTime(860, now + 0.16);
+                osc.frequency.linearRampToValueAtTime(580, now + 0.32);
+
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            }
+            playCatch() {
+                if (this.muted) return;
+                this.init();
+                [587.33, 783.99, 1046.5].forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.065;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                });
+            }
+            playBone() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, now);
+                osc.frequency.exponentialRampToValueAtTime(1318.5, now + 0.11);
+                gain.gain.setValueAtTime(0.13, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.13);
+            }
+        }
+
+        class PolicePuppyGame {
+            constructor() {
+                this.canvas = document.getElementById('game-canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.audio = new PoliceAudio();
+
+                // 월드 크기
+                this.worldW = 1600;
+                this.worldH = 1100;
+
+                // 게임 상태
+                this.state = 'MENU'; // MENU, PLAYING, ENDED
+                this.stageIdx = 0;
+                this.caughtCount = 0;
+                this.score = 0;
+                this.bestScore = parseInt(localStorage.getItem('police_puppy_best') || '0', 10);
+                this.timeLeft = 60;
+
+                // 경찰 강아지 엔티티
+                this.dog = {
+                    x: this.worldW * 0.5,
+                    y: this.worldH * 0.5,
+                    vx: 0,
+                    vy: 0,
+                    facing: 1,
+                    walkPhase: 0,
+                    dashTimer: 0,
+                    dashCooldown: 0,
+                    barkCooldown: 0,
+                    barkWaveRadius: 0,
+                    barkWaveAlpha: 0,
+                    squashX: 1,
+                    squashY: 1,
+                    trail: []
+                };
+
+                // 맵 소품 & 도둑 & 뼈다귀 & 파티클 & 플로팅 텍스트
+                this.obstacles = [];
+                this.thieves = [];
+                this.bones = [];
+                this.particles = [];
+                this.floatingTexts = [];
+                this.camX = this.dog.x;
+                this.camY = this.dog.y;
+                this.shakeTimer = 0;
+
+                // 입력 상태
+                this.keys = {};
+                this.joyVec = { x: 0, y: 0 };
+                this.joyActive = false;
+
+                this.initWorldProps();
+                this.bindEvents();
+                this.resize();
+                this.updateHUD();
+
+                this.lastTime = performance.now();
+                requestAnimationFrame(this.loop);
+            }
+
+            initWorldProps() {
+                this.obstacles = [];
+                const positions = [
+                    { x: 360, y: 280, w: 120, h: 80, type: 'bench' },
+                    { x: 1220, y: 280, w: 130, h: 85, type: 'fountain' },
+                    { x: 380, y: 820, w: 120, h: 80, type: 'bench' },
+                    { x: 1220, y: 800, w: 125, h: 80, type: 'car' },
+                    { x: 800, y: 240, w: 110, h: 70, type: 'car' },
+                    { x: 800, y: 850, w: 110, h: 70, type: 'fountain' }
+                ];
+                positions.forEach(p => {
+                    this.obstacles.push({
+                        x: p.x - p.w / 2,
+                        y: p.y - p.h / 2,
+                        w: p.w,
+                        h: p.h,
+                        type: p.type
+                    });
+                });
+            }
+
+            resize() {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.canvas.width = this.width * dpr;
+                this.canvas.height = this.height * dpr;
+                this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            showToast(msg) {
+                const layer = document.getElementById('toast-layer');
+                const el = document.createElement('div');
+                el.className = 'toast-anim police-panel rounded-full px-5 py-2 font-jua text-sm sm:text-base text-amber-200 whitespace-nowrap';
+                el.textContent = msg;
+                layer.appendChild(el);
+                setTimeout(() => el.remove(), 2150);
+            }
+
+            spawnParticles(x, y, colors, count = 10) {
+                for (let i = 0; i < count; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const spd = 50 + Math.random() * 140;
+                    this.particles.push({
+                        x,
+                        y,
+                        vx: Math.cos(ang) * spd,
+                        vy: Math.sin(ang) * spd,
+                        life: 0.45 + Math.random() * 0.25,
+                        maxLife: 0.7,
+                        size: 4 + Math.random() * 4,
+                        color: colors[i % colors.length]
+                    });
+                }
+            }
+
+            spawnFloatingText(x, y, text, color = '#fde047') {
+                this.floatingTexts.push({ x, y, text, color, life: 1.0 });
+            }
+
+            startGame() {
+                this.audio.init();
+                this.audio.playDash();
+                this.stageIdx = 0;
+                this.caughtCount = 0;
+                this.score = 0;
+                this.setupStage(0);
+                this.state = 'PLAYING';
+                document.getElementById('modal-overlay').classList.add('hidden');
+                this.showToast(`🚨 ${STAGES[0].name} 출동! 도둑 ${STAGES[0].target}명을 체포하세요!`);
+            }
+
+            setupStage(idx) {
+                this.stageIdx = idx % STAGES.length;
+                const stg = STAGES[this.stageIdx];
+                this.timeLeft = stg.time;
+                this.caughtCount = 0;
+
+                this.dog.x = this.worldW * 0.5;
+                this.dog.y = this.worldH * 0.5;
+                this.dog.vx = 0;
+                this.dog.vy = 0;
+                this.dog.dashTimer = 0;
+                this.dog.dashCooldown = 0;
+                this.dog.barkCooldown = 0;
+                this.dog.trail = [];
+
+                this.thieves = [];
+                this.bones = [];
+                this.particles = [];
+                this.floatingTexts = [];
+
+                // 도둑 스폰
+                for (let i = 0; i < stg.target + 2; i++) {
+                    this.spawnThief();
+                }
+
+                // 황금 뼈다귀 스폰
+                for (let i = 0; i < 10; i++) {
+                    this.spawnBone();
+                }
+
+                this.updateHUD();
+            }
+
+            spawnThief() {
+                const stg = STAGES[this.stageIdx];
+                let tx = 140 + Math.random() * (this.worldW - 280);
+                let ty = 140 + Math.random() * (this.worldH - 280);
+                // 강아지 바로 코앞 스폰 방지
+                if (Math.hypot(tx - this.dog.x, ty - this.dog.y) < 260) {
+                    tx = (tx + 550) % (this.worldW - 180) + 90;
+                }
+                const ang = Math.random() * Math.PI * 2;
+                const spd = stg.thiefSpeed * (0.9 + Math.random() * 0.22);
+                this.thieves.push({
+                    id: crypto.randomUUID(),
+                    x: tx,
+                    y: ty,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    speed: spd,
+                    facing: Math.cos(ang) >= 0 ? 1 : -1,
+                    walkPhase: Math.random() * Math.PI * 2,
+                    dirTimer: 1.0 + Math.random() * 1.5,
+                    slowTimer: 0,
+                    spottedTimer: 0
+                });
+            }
+
+            spawnBone() {
+                this.bones.push({
+                    x: 100 + Math.random() * (this.worldW - 200),
+                    y: 100 + Math.random() * (this.worldH - 200),
+                    bobPhase: Math.random() * Math.PI * 2
+                });
+            }
+
+            triggerDash() {
+                if (this.state !== 'PLAYING') return;
+                if (this.dog.dashCooldown > 0) return;
+
+                this.audio.playDash();
+                this.dog.dashTimer = 0.42;
+                this.dog.dashCooldown = 1.6;
+                this.dog.squashX = 1.32;
+                this.dog.squashY = 0.76;
+                this.flashBtn('btn-dash');
+                this.spawnParticles(this.dog.x, this.dog.y, ['#38bdf8', '#f87171', '#fef08a'], 12);
+            }
+
+            triggerBark() {
+                if (this.state !== 'PLAYING') return;
+                if (this.dog.barkCooldown > 0) return;
+
+                this.audio.playBark();
+                this.dog.barkCooldown = 2.4;
+                this.dog.barkWaveRadius = 24;
+                this.dog.barkWaveAlpha = 0.9;
+                this.dog.squashX = 1.2;
+                this.dog.squashY = 0.85;
+                this.flashBtn('btn-bark');
+                this.spawnFloatingText(this.dog.x, this.dog.y - 42, '🐶 멍멍! (도둑 감속)', '#fde047');
+
+                // 주변 도둑 위치 하이라이트 & 3.5초간 이동속도 감속
+                for (const t of this.thieves) {
+                    const dist = Math.hypot(t.x - this.dog.x, t.y - this.dog.y);
+                    if (dist < 560) {
+                        t.spottedTimer = 4.0;
+                        t.slowTimer = 3.5;
+                    }
+                }
+            }
+
+            flashBtn(id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.classList.remove('pressed');
+                void el.offsetWidth;
+                el.classList.add('pressed');
+                setTimeout(() => el.classList.remove('pressed'), 110);
+            }
+
+            finishGame(isClear) {
+                this.state = 'ENDED';
+                if (this.score > this.bestScore) {
+                    this.bestScore = Math.floor(this.score);
+                    localStorage.setItem('police_puppy_best', String(this.bestScore));
+                }
+
+                document.getElementById('modal-title').textContent = isClear ? '🎉 출동 임무 완수!' : '⏰ 출동 시간 종료!';
+                document.getElementById('modal-desc').textContent = isClear
+                    ? '모든 도둑들을 멋지게 체포했습니다! 다음 출동에도 도전해 보세요!'
+                    : '시간이 모두 지났습니다. 사이렌 대시와 멍! 탐색을 활용해 도둑을 빠르게 잡아보세요!';
+
+                document.getElementById('modal-stats').classList.remove('hidden');
+                document.getElementById('stat-score').textContent = Math.floor(this.score).toLocaleString();
+                document.getElementById('stat-caught').textContent = `${this.caughtCount}명`;
+                document.getElementById('stat-best').textContent = this.bestScore.toLocaleString();
+                document.getElementById('btn-start').textContent = '다시 출동하기 🚨';
+                document.getElementById('modal-overlay').classList.remove('hidden');
+            }
+
+            updateHUD() {
+                const stg = STAGES[this.stageIdx];
+                document.getElementById('hud-stage').textContent = stg.name;
+                document.getElementById('hud-caught').textContent = this.caughtCount;
+                document.getElementById('hud-target').textContent = stg.target;
+                document.getElementById('hud-time').textContent = `${Math.max(0, this.timeLeft).toFixed(1)}s`;
+                document.getElementById('hud-score').textContent = Math.floor(this.score).toLocaleString();
+
+                const barkLbl = document.getElementById('bark-cd-label');
+                barkLbl.textContent = this.dog.barkCooldown > 0 ? `${this.dog.barkCooldown.toFixed(1)}s` : 'E / 클릭';
+
+                const dashLbl = document.getElementById('dash-cd-label');
+                dashLbl.textContent = this.dog.dashCooldown > 0 ? `${this.dog.dashCooldown.toFixed(1)}s` : 'Space';
+            }
+
+            bindEvents() {
+                window.addEventListener('resize', () => this.resize());
+
+                window.addEventListener('keydown', (e) => {
+                    this.keys[e.code] = true;
+                    if (e.code === 'Space') {
+                        e.preventDefault();
+                        if (this.state === 'PLAYING') this.triggerDash();
+                    } else if (e.code === 'KeyE') {
+                        if (this.state === 'PLAYING') this.triggerBark();
+                    } else if (e.code === 'Enter' && this.state !== 'PLAYING') {
+                        this.startGame();
+                    }
+                });
+
+                window.addEventListener('keyup', (e) => {
+                    this.keys[e.code] = false;
+                });
+
+                document.getElementById('btn-start').addEventListener('click', () => this.startGame());
+                document.getElementById('btn-bark').addEventListener('click', () => this.triggerBark());
+                document.getElementById('btn-dash').addEventListener('click', () => this.triggerDash());
+                document.getElementById('btn-sound').addEventListener('click', () => {
+                    this.audio.muted = !this.audio.muted;
+                    document.getElementById('btn-sound').textContent = this.audio.muted ? '🔇' : '🔊';
+                });
+
+                // 가상 조이스틱 드래그 처리
+                const zone = document.getElementById('joystick-zone');
+                const knob = document.getElementById('joystick-knob');
+                const maxRadius = 38;
+
+                const updateKnob = (clientX, clientY) => {
+                    const rect = zone.getBoundingClientRect();
+                    const cx = rect.left + rect.width / 2;
+                    const cy = rect.top + rect.height / 2;
+                    let dx = clientX - cx;
+                    let dy = clientY - cy;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > maxRadius) {
+                        dx = (dx / dist) * maxRadius;
+                        dy = (dy / dist) * maxRadius;
+                    }
+                    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+                    this.joyVec.x = dx / maxRadius;
+                    this.joyVec.y = dy / maxRadius;
+                };
+
+                const resetKnob = () => {
+                    this.joyActive = false;
+                    this.joyVec.x = 0;
+                    this.joyVec.y = 0;
+                    knob.style.transform = 'translate(0px, 0px)';
+                };
+
+                zone.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    this.joyActive = true;
+                    zone.setPointerCapture(e.pointerId);
+                    updateKnob(e.clientX, e.clientY);
+                });
+                zone.addEventListener('pointermove', (e) => {
+                    if (!this.joyActive) return;
+                    updateKnob(e.clientX, e.clientY);
+                });
+                zone.addEventListener('pointerup', resetKnob);
+                zone.addEventListener('pointercancel', resetKnob);
+            }
+
+            getMoveInput() {
+                let ix = 0;
+                let iy = 0;
+                if (this.keys['ArrowLeft'] || this.keys['KeyA']) ix -= 1;
+                if (this.keys['ArrowRight'] || this.keys['KeyD']) ix += 1;
+                if (this.keys['ArrowUp'] || this.keys['KeyW']) iy -= 1;
+                if (this.keys['ArrowDown'] || this.keys['KeyS']) iy += 1;
+
+                if (Math.hypot(this.joyVec.x, this.joyVec.y) > 0.08) {
+                    ix = this.joyVec.x;
+                    iy = this.joyVec.y;
+                }
+
+                const len = Math.hypot(ix, iy);
+                if (len > 1) {
+                    ix /= len;
+                    iy /= len;
+                }
+                return { x: ix, y: iy };
+            }
+
+            resolveObstacleCollision(entity, radius) {
+                for (const obs of this.obstacles) {
+                    const closestX = Math.max(obs.x, Math.min(entity.x, obs.x + obs.w));
+                    const closestY = Math.max(obs.y, Math.min(entity.y, obs.y + obs.h));
+                    const dx = entity.x - closestX;
+                    const dy = entity.y - closestY;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist < radius && dist > 0.0001) {
+                        const overlap = radius - dist;
+                        entity.x += (dx / dist) * overlap;
+                        entity.y += (dy / dist) * overlap;
+                    }
+                }
+                entity.x = Math.max(48, Math.min(this.worldW - 48, entity.x));
+                entity.y = Math.max(48, Math.min(this.worldH - 48, entity.y));
+            }
+
+            update(dt) {
+                if (this.shakeTimer > 0) {
+                    this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+                }
+
+                // 파티클 & 플로팅 텍스트
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.life -= dt;
+                    if (p.life <= 0) this.particles.splice(i, 1);
+                }
+
+                for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = this.floatingTexts[i];
+                    ft.y -= 36 * dt;
+                    ft.life -= dt;
+                    if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+                }
+
+                // 멍! 음파 링 확산
+                if (this.dog.barkWaveAlpha > 0) {
+                    this.dog.barkWaveRadius += 780 * dt;
+                    this.dog.barkWaveAlpha = Math.max(0, this.dog.barkWaveAlpha - 1.45 * dt);
+                }
+
+                if (this.state !== 'PLAYING') {
+                    this.camX += (this.dog.x - this.camX) * 6 * dt;
+                    this.camY += (this.dog.y - this.camY) * 6 * dt;
+                    return;
+                }
+
+                this.timeLeft -= dt;
+                if (this.timeLeft <= 0) {
+                    this.timeLeft = 0;
+                    this.updateHUD();
+                    this.finishGame(false);
+                    return;
+                }
+
+                // 쿨다운 & 스쿼시 복원
+                this.dog.dashCooldown = Math.max(0, this.dog.dashCooldown - dt);
+                this.dog.barkCooldown = Math.max(0, this.dog.barkCooldown - dt);
+                this.dog.squashX += (1 - this.dog.squashX) * Math.min(1, 14 * dt);
+                this.dog.squashY += (1 - this.dog.squashY) * Math.min(1, 14 * dt);
+
+                const move = this.getMoveInput();
+                let currentSpeed = 245;
+                if (this.dog.dashTimer > 0) {
+                    this.dog.dashTimer -= dt;
+                    currentSpeed = 470;
+                    this.dog.trail.push({ x: this.dog.x, y: this.dog.y, alpha: 0.55, facing: this.dog.facing });
+                }
+
+                for (let i = this.dog.trail.length - 1; i >= 0; i--) {
+                    this.dog.trail[i].alpha -= 2.4 * dt;
+                    if (this.dog.trail[i].alpha <= 0) this.dog.trail.splice(i, 1);
+                }
+
+                if (Math.hypot(move.x, move.y) > 0.05) {
+                    this.dog.vx = move.x * currentSpeed;
+                    this.dog.vy = move.y * currentSpeed;
+                    if (Math.abs(move.x) > 0.08) {
+                        this.dog.facing = move.x >= 0 ? 1 : -1;
+                    }
+                    this.dog.walkPhase += dt * (this.dog.dashTimer > 0 ? 24 : 15);
+                } else if (this.dog.dashTimer > 0) {
+                    this.dog.vx = this.dog.facing * currentSpeed;
+                    this.dog.vy = 0;
+                    this.dog.walkPhase += dt * 24;
+                } else {
+                    this.dog.vx *= Math.pow(0.001, dt);
+                    this.dog.vy *= Math.pow(0.001, dt);
+                    this.dog.walkPhase += dt * 3;
+                }
+
+                this.dog.x += this.dog.vx * dt;
+                this.dog.y += this.dog.vy * dt;
+                this.resolveObstacleCollision(this.dog, 20);
+
+                // 황금 뼈다귀 획득 체크
+                for (let i = this.bones.length - 1; i >= 0; i--) {
+                    const b = this.bones[i];
+                    b.bobPhase += dt * 5;
+                    if (Math.hypot(this.dog.x - b.x, this.dog.y - b.y) < 34) {
+                        this.bones.splice(i, 1);
+                        this.score += 120;
+                        this.dog.dashCooldown = Math.max(0, this.dog.dashCooldown - 0.5);
+                        this.audio.playBone();
+                        this.spawnParticles(b.x, b.y, ['#fde047', '#ffffff'], 8);
+                        this.spawnFloatingText(b.x, b.y - 20, '+120 뼈다귀!', '#fef08a');
+                        this.spawnBone();
+                    }
+                }
+
+                // 도둑 AI 이동 및 체포 판정
+                const stg = STAGES[this.stageIdx];
+                const catchRadius = this.dog.dashTimer > 0 ? 48 : 36;
+
+                for (let i = this.thieves.length - 1; i >= 0; i--) {
+                    const t = this.thieves[i];
+                    if (t.spottedTimer > 0) t.spottedTimer -= dt;
+                    if (t.slowTimer > 0) t.slowTimer -= dt;
+
+                    const spdMult = t.slowTimer > 0 ? 0.48 : 1.0;
+                    const dxToDog = t.x - this.dog.x;
+                    const dyToDog = t.y - this.dog.y;
+                    const distToDog = Math.hypot(dxToDog, dyToDog);
+
+                    if (distToDog < 250 && distToDog > 1) {
+                        // 경찰 강아지가 가까이 오면 반대 방향으로 도주!
+                        const fleeX = dxToDog / distToDog;
+                        const fleeY = dyToDog / distToDog;
+                        t.vx = fleeX * t.speed * spdMult * 1.08;
+                        t.vy = fleeY * t.speed * spdMult * 1.08;
+                    } else {
+                        t.dirTimer -= dt;
+                        if (t.dirTimer <= 0) {
+                            t.dirTimer = 1.1 + Math.random() * 1.8;
+                            const ang = Math.random() * Math.PI * 2;
+                            t.vx = Math.cos(ang) * t.speed * spdMult;
+                            t.vy = Math.sin(ang) * t.speed * spdMult;
+                        }
+                    }
+
+                    if (Math.abs(t.vx) > 2) {
+                        t.facing = t.vx >= 0 ? 1 : -1;
+                    }
+                    t.x += t.vx * dt;
+                    t.y += t.vy * dt;
+                    t.walkPhase += dt * (t.slowTimer > 0 ? 7 : 13);
+                    this.resolveObstacleCollision(t, 18);
+
+                    // 체포 성공!
+                    if (distToDog < catchRadius) {
+                        this.thieves.splice(i, 1);
+                        this.caughtCount++;
+                        const bonus = Math.round(300 + this.timeLeft * 5);
+                        this.score += bonus;
+                        this.shakeTimer = 0.16;
+                        this.audio.playCatch();
+                        this.spawnParticles(t.x, t.y, ['#38bdf8', '#f87171', '#4ade80', '#fde047'], 16);
+                        this.spawnFloatingText(t.x, t.y - 28, `🚔 체포 완료! +${bonus}`, '#4ade80');
+                        this.spawnThief();
+
+                        if (this.caughtCount >= stg.target) {
+                            if (this.stageIdx < STAGES.length - 1) {
+                                this.score += 1000;
+                                this.setupStage(this.stageIdx + 1);
+                                this.showToast(`🏆 구역 돌파! ${STAGES[this.stageIdx].name} 출동!`);
+                            } else {
+                                this.score += 1500;
+                                this.finishGame(true);
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                // 카메라 부드러운 추적
+                this.camX += (this.dog.x - this.camX) * Math.min(1, 9 * dt);
+                this.camY += (this.dog.y - this.camY) * Math.min(1, 9 * dt);
+
+                this.updateHUD();
+            }
+
+            renderWorld() {
+                const ctx = this.ctx;
+                const stg = STAGES[this.stageIdx];
+
+                // 전체 배경 채우기
+                ctx.fillStyle = stg.groundB;
+                ctx.fillRect(0, 0, this.width, this.height);
+
+                ctx.save();
+                if (this.shakeTimer > 0) {
+                    const mag = this.shakeTimer * 22;
+                    ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+                }
+
+                const offsetX = this.width * 0.5 - this.camX;
+                const offsetY = this.height * 0.5 - this.camY;
+                ctx.translate(offsetX, offsetY);
+
+                // 목장/도심 잔디 & 교차 도로 구획
+                ctx.fillStyle = stg.groundA;
+                ctx.fillRect(0, 0, this.worldW, this.worldH);
+
+                // 가로·세로 순찰 도로
+                ctx.fillStyle = stg.road;
+                ctx.fillRect(0, this.worldH * 0.45, this.worldW, 130);
+                ctx.fillRect(this.worldW * 0.46, 0, 130, this.worldH);
+
+                // 도로 중앙 차선
+                ctx.strokeStyle = stg.line;
+                ctx.lineWidth = 3;
+                ctx.setLineDash([18, 16]);
+                ctx.beginPath();
+                ctx.moveTo(0, this.worldH * 0.45 + 65);
+                ctx.lineTo(this.worldW, this.worldH * 0.45 + 65);
+                ctx.moveTo(this.worldW * 0.46 + 65, 0);
+                ctx.lineTo(this.worldW * 0.46 + 65, this.worldH);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // 순찰 구역 외곽 펜스
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 8;
+                ctx.strokeRect(12, 12, this.worldW - 24, this.worldH - 24);
+
+                // 장애물/벤치/분수 렌더링
+                for (const obs of this.obstacles) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+                    ctx.beginPath();
+                    ctx.roundRect(obs.x + 4, obs.y + 6, obs.w, obs.h, 12);
+                    ctx.fill();
+
+                    ctx.fillStyle = obs.type === 'fountain' ? '#0284c7' : obs.type === 'car' ? '#6366f1' : '#92400e';
+                    ctx.beginPath();
+                    ctx.roundRect(obs.x, obs.y, obs.w, obs.h, 12);
+                    ctx.fill();
+
+                    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(obs.x + 2, obs.y + 2, obs.w - 4, obs.h - 4);
+                }
+
+                // 황금 뼈다귀 렌더링
+                for (const b of this.bones) {
+                    const bob = Math.sin(b.bobPhase) * 4;
+                    ctx.font = '24px serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('🦴', b.x, b.y + bob);
+                }
+
+                // 멍! 탐색 음파 링
+                if (this.dog.barkWaveAlpha > 0) {
+                    ctx.save();
+                    ctx.strokeStyle = `rgba(253, 224, 71, ${this.dog.barkWaveAlpha})`;
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.arc(this.dog.x, this.dog.y, this.dog.barkWaveRadius, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 도둑 캐릭터 렌더링
+                for (const t of this.thieves) {
+                    this.renderThief(t);
+                }
+
+                // 대시 잔상 렌더링
+                for (const tr of this.dog.trail) {
+                    ctx.save();
+                    ctx.globalAlpha = tr.alpha * 0.45;
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.beginPath();
+                    ctx.arc(tr.x, tr.y - 12, 20, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // 경찰 강아지 렌더링
+                this.renderPoliceDog();
+
+                // 파티클 렌더링
+                for (const p of this.particles) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // 플로팅 텍스트
+                for (const ft of this.floatingTexts) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.min(1, ft.life * 1.3);
+                    ctx.font = 'bold 17px "Jua", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillText(ft.text, ft.x + 1.5, ft.y + 1.5);
+                    ctx.fillStyle = ft.color;
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            renderPoliceDog() {
+                const ctx = this.ctx;
+                const d = this.dog;
+                const bounce = Math.abs(Math.sin(d.walkPhase)) * 5;
+                const tailWag = Math.sin(d.walkPhase * 1.8) * 0.4;
+
+                ctx.save();
+                ctx.translate(d.x, d.y);
+
+                // 그림자
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.beginPath();
+                ctx.ellipse(0, 8, 22, 8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.translate(0, -bounce);
+                ctx.scale(d.facing * d.squashX, d.squashY);
+
+                // 꼬리
+                ctx.save();
+                ctx.translate(-18, -14);
+                ctx.rotate(tailWag);
+                ctx.strokeStyle = '#d97706';
+                ctx.lineWidth = 5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(-10, -10);
+                ctx.stroke();
+                ctx.restore();
+
+                // 몸통
+                ctx.fillStyle = '#f59e0b';
+                ctx.beginPath();
+                ctx.roundRect(-18, -22, 34, 20, 9);
+                ctx.fill();
+
+                // 경찰 조끼 스트라이프
+                ctx.fillStyle = '#1d4ed8';
+                ctx.fillRect(-10, -21, 14, 18);
+
+                // 머리
+                ctx.fillStyle = '#fbbf24';
+                ctx.beginPath();
+                ctx.arc(12, -24, 14, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 귀
+                ctx.fillStyle = '#92400e';
+                ctx.beginPath();
+                ctx.ellipse(6, -32, 5, 9, -0.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 경찰 모자 + 경광등 배지
+                ctx.fillStyle = '#1e3a8a';
+                ctx.beginPath();
+                ctx.roundRect(1, -43, 22, 9, 4);
+                ctx.fill();
+                ctx.fillStyle = d.dashTimer > 0 || Math.floor(performance.now() / 120) % 2 === 0 ? '#ef4444' : '#3b82f6';
+                ctx.beginPath();
+                ctx.arc(12, -45, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 눈 & 코
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(18, -25, 2.5, 0, Math.PI * 2);
+                ctx.arc(25, -22, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            renderThief(t) {
+                const ctx = this.ctx;
+                const bounce = Math.abs(Math.sin(t.walkPhase)) * 4;
+
+                ctx.save();
+                ctx.translate(t.x, t.y);
+
+                // 탐색 마커 (멍! 탐색 발동 시 도둑 위치 강조)
+                if (t.spottedTimer > 0) {
+                    ctx.strokeStyle = '#f87171';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(0, -14, 28 + Math.sin(performance.now() * 0.015) * 4, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = 'rgba(0,0,0,0.28)';
+                ctx.beginPath();
+                ctx.ellipse(0, 8, 18, 7, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.translate(0, -bounce);
+                ctx.scale(t.facing, 1);
+
+                // 줄무늬 죄수/도둑 옷
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(-12, -24, 24, 22, 6);
+                ctx.fill();
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(-11, -18, 22, 4);
+
+                // 머리 & 검은 복면
+                ctx.fillStyle = '#fed7aa';
+                ctx.beginPath();
+                ctx.arc(0, -32, 11, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-11, -36, 22, 8);
+
+                // 눈
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(5, -32, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 훔친 보물 가방
+                ctx.fillStyle = '#eab308';
+                ctx.beginPath();
+                ctx.roundRect(-18, -16, 10, 12, 3);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            loop = (now) => {
+                requestAnimationFrame(this.loop);
+                const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+                this.lastTime = now;
+
+                this.update(dt);
+                this.renderWorld();
+            }
+        }
+
+        window.onload = function () {
+            new PolicePuppyGame();
+        };
+    </script>
+</body>
+</html>

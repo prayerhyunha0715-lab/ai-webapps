@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>웹앱 어워드 평가</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 교실 시상식 — 밝고 공정하고 또렷하게
+   IDEA: 심사위원 채점표가 한 장씩 넘어가고, 마지막에 시상대가 열린다
+   PICTURE: 평가 중엔 큰 1~5 채점 버튼, 결과에선 시상대와 순위 막대
+   COLOUR/TYPE: 흰 바탕, 잉크 #16131f, 코랄 #ff4f3a 강조, 노랑 #ffc83d 보조 / Black Han Sans + Noto Sans KR
+   LAYOUT: 한 열 760px, 폰에서는 아래 탭 바 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16131f);--ink:light-dark(#16131f,#f7f3ff);--sub:light-dark(#5d5870,#b8b2cc);--line:light-dark(#e6e2ef,#332d44);--soft:light-dark(#f6f3fb,#211c2e);--acc:#ff4f3a;--yel:#ffc83d;--ok:light-dark(#1f9d55,#4fd18b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3,.hd{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:760px;margin:auto;padding:0 max(4vw,16px)}
+.btn{min-height:48px;padding:0 20px;border-radius:14px;border:2px solid var(--ink);background:var(--bg);font-weight:700}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.dark{background:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.in{width:100%;min-height:48px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px}
+.in:focus{border-color:var(--ink);outline:none}
+.muted{color:var(--sub)}.small{font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{padding:22px 0 10px;display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.top h1{font-size:clamp(30px,6vw,44px);text-wrap:balance}
+.top h1 span{color:var(--acc)}
+.sync{margin-left:auto;font-size:13px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.sync i{width:9px;height:9px;border-radius:50%;background:var(--sub)}.sync.on i{background:var(--ok)}.sync.warn i{background:var(--yel)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bg);border-top:2px solid var(--ink);display:flex;justify-content:center;padding:8px max(3vw,10px) calc(8px + env(safe-area-inset-bottom))}
+.tabs div{display:flex;gap:6px;width:100%;max-width:760px}
+.tabs button{flex:1;min-height:52px;border:0;border-radius:14px;background:transparent;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:6px}
+.tabs button[aria-current=page]{background:var(--ink);color:var(--bg)}
+.tabs svg{width:20px;height:20px}
+</style>
+<header class="wrap top">
+  <h1 id="ttl">우리반 <span>웹앱 어워드</span></h1>
+  <div class="sync" id="sync"><i></i><span>연결 중…</span></div>
+</header>
+<nav class="tabs" aria-label="화면 이동"><div>
+  <button data-tab="eval"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>평가하기</button>
+  <button data-tab="result"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>결과</button>
+  <button data-tab="setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>설정</button>
+</div></nav>
+
+<style>
+#view{padding-bottom:30px}
+.card{border:2px solid var(--ink);border-radius:20px;padding:20px;background:var(--bg)}
+.prog{height:10px;border-radius:99px;background:var(--soft);overflow:hidden;margin:6px 0 16px}.prog b{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .4s}
+.step{display:flex;justify-content:space-between;font-size:14px;color:var(--sub);font-weight:700}
+.app h2{font-size:clamp(28px,6vw,38px);margin:4px 0 4px}
+.crit{padding:16px 0;border-top:2px dashed var(--line)}
+.crit:first-of-type{border-top:0}
+.ch{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ch b{font-size:18px}.grp{font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--sub)}
+.hint{margin:2px 0 10px;color:var(--sub);font-size:15px}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.scale button{min-height:62px;border-radius:14px;border:2px solid var(--line);background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;transition:transform .12s,background .15s}
+.scale button b{font-family:"Black Han Sans";font-weight:400;font-size:24px;line-height:1}
+.scale button small{font-size:11px;color:var(--sub);white-space:nowrap}
+.scale button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff;transform:translateY(-3px)}
+.scale button[aria-pressed=true] small{color:#fff}
+.scale button:active{transform:scale(.94)}
+.nav{display:flex;gap:10px;margin-top:18px}.nav .btn{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 16px;border-radius:99px;border:2px solid var(--line);background:var(--bg);font-weight:700}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pickl{display:grid;gap:8px}
+.pk{display:flex;align-items:center;gap:12px;min-height:64px;padding:10px 16px;border-radius:16px;border:2px solid var(--line);background:var(--bg);text-align:left}
+.pk[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--bg))}
+.pk .nm{flex:1}.pk .nm b{display:block;font-size:17px}.pk .nm small{color:var(--sub)}
+.pk .av{font-family:"Black Han Sans";font-size:22px;color:var(--sub)}
+.pk .dot{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--line)}
+.pk[aria-pressed=true] .dot{border:8px solid var(--acc)}
+.done{text-align:center;padding:40px 20px}
+.done .big{font-size:clamp(34px,8vw,52px);margin:16px 0 8px}
+.handoff{width:140px;height:140px;margin:auto;animation:sway 1.6s ease-in-out infinite}
+@keyframes sway{50%{transform:translateX(14px) rotate(6deg)}}
+.lead{font-size:18px}
+.fld{display:grid;gap:6px;margin:14px 0}.fld>span{font-weight:700}
+</style>
+<main class="wrap" id="view"></main>
+
+<style>
+.sec{margin:26px 0}.sec>h2{font-size:26px;margin-bottom:10px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.stat{padding:8px 14px;border-radius:12px;background:var(--soft);font-weight:700}
+.stat b{font-family:"Black Han Sans";font-weight:400;font-size:22px;margin-right:4px}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:8px;margin-top:16px;min-height:280px}
+.pod{text-align:center;display:flex;flex-direction:column;justify-content:flex-end}
+.pod .nm{font-weight:700;font-size:clamp(14px,3.6vw,18px);line-height:1.25;margin-bottom:6px;overflow-wrap:anywhere}
+.pod .sc{font-family:"Black Han Sans";font-size:clamp(20px,5vw,28px)}
+.pod .blk{border:2px solid var(--ink);border-bottom:0;border-radius:14px 14px 0 0;display:grid;place-items:center;font-family:"Black Han Sans";font-size:44px;color:var(--ink);animation:rise .8s cubic-bezier(.2,1.2,.4,1) both}
+.pod.p1 .blk{height:170px;background:var(--yel);animation-delay:.4s}.pod.p2 .blk{height:120px;background:light-dark(#dfe3ee,#4a4a5e);animation-delay:.2s}.pod.p3 .blk{height:90px;background:light-dark(#f0c7a3,#7a5238)}
+@keyframes rise{from{transform:scaleY(0);transform-origin:bottom}}
+.base{height:10px;background:var(--ink);border-radius:4px}
+.rk{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:14px 0;border-bottom:2px solid var(--line)}
+.rk .n{font-family:"Black Han Sans";font-size:26px;text-align:center}
+.rk.first .n{color:var(--acc)}
+.rk .nm b{font-size:17px}.rk .nm small{display:block;color:var(--sub);font-size:13px}
+.rk .tot{font-family:"Black Han Sans";font-size:28px;text-align:right;white-space:nowrap}.rk .tot small{font-family:"Noto Sans KR";font-size:12px;color:var(--sub);display:block}
+.bars{grid-column:2/4;display:grid;gap:4px}
+.bar{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px;align-items:center;font-size:13px;color:var(--sub)}
+.bar .tr{height:10px;border-radius:99px;background:var(--soft);overflow:hidden}.bar .tr b{display:block;height:100%;border-radius:99px;background:var(--acc)}
+.bar.v .tr b{background:var(--yel)}
+.bar span:last-child{text-align:right;white-space:nowrap;color:var(--ink);font-weight:700}
+.awards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.aw{border:2px solid var(--ink);border-radius:16px;padding:14px;position:relative;overflow:hidden}
+.aw::before{content:"";position:absolute;right:-18px;top:-18px;width:64px;height:64px;border-radius:50%;background:var(--yel);opacity:.55}
+.aw small{font-weight:700;color:var(--acc)}.aw b{display:block;font-size:19px;margin:2px 0;position:relative}.aw span{color:var(--sub);font-size:14px}
+details.dt{border:2px solid var(--line);border-radius:16px;padding:0 16px;margin-bottom:8px}
+details.dt summary{min-height:52px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+details.dt .cm{margin:6px 0;padding:8px 12px;background:var(--soft);border-radius:10px;font-size:15px}
+.ball{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}.ball span{flex:1}
+.x{min-height:40px;padding:0 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);font-size:14px;font-weight:700}
+.row2{display:flex;gap:10px;flex-wrap:wrap}
+.empty{padding:40px 20px;text-align:center;border:2px dashed var(--line);border-radius:20px;color:var(--sub)}
+.how{font-size:14px;color:var(--sub);background:var(--soft);border-radius:12px;padding:10px 14px}
+</style>
+
+<style>
+.ap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ap .in{min-height:44px}.ap .full{grid-column:1/3}
+.crow{display:grid;grid-template-columns:44px minmax(0,1.2fr) minmax(0,1fr) 84px;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.crow .in{min-height:44px}
+.crow small{grid-column:2/5;color:var(--sub);font-size:13px;margin-top:-4px}
+.tg{width:44px;height:28px;border-radius:99px;border:2px solid var(--ink);background:var(--soft);position:relative}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--ink);transition:left .2s}
+.tg[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}.tg[aria-pressed=true]::after{left:19px;background:#fff}
+.mix{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-weight:700}
+.mix input{accent-color:var(--acc);width:100%;height:44px}
+.savebar{position:sticky;bottom:92px;display:flex;gap:10px;align-items:center;padding:12px;border-radius:16px;background:var(--ink);color:var(--bg);margin-top:20px}
+.savebar span{flex:1;font-size:14px}
+.danger{border:2px solid var(--acc);border-radius:16px;padding:16px}
+@media(max-width:560px){.ap{grid-template-columns:minmax(0,1fr) 44px}.ap .full{grid-column:1/2}.ap .mk{grid-column:1/2}
+ .crow{grid-template-columns:44px minmax(0,1fr) 76px}.crow .awd{grid-column:2/4}.crow small{grid-column:2/4}}
+</style>
+
+<style>
+.modal{position:fixed;inset:0;z-index:50;background:rgba(10,8,20,.55);display:none;place-items:center;padding:20px}
+.modal.on{display:grid}
+.mb{background:var(--bg);border:2px solid var(--ink);border-radius:20px;padding:22px;width:100%;max-width:380px;animation:pop .3s cubic-bezier(.2,1.5,.4,1)}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+.mb h3{font-size:24px;margin-bottom:8px}
+.rev{position:fixed;inset:0;z-index:60;background:#16131f;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;overflow:hidden}
+.rev.on{display:flex}
+.rev .rn{font-family:"Black Han Sans";font-size:clamp(28px,7vw,48px);color:var(--yel)}
+.rev .rnm{font-family:"Black Han Sans";font-size:clamp(40px,11vw,96px);line-height:1.05;margin:10px 0;text-wrap:balance;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.rev .rsc{font-size:20px;opacity:.8}
+.rev .btn{margin-top:30px;border-color:#fff;background:transparent;color:#fff}
+.rev .cls{position:absolute;top:16px;right:16px;margin:0}
+.cf{position:absolute;top:-20px;width:10px;height:16px;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+.trophy{width:120px;height:120px;animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
+</style>
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="mb" id="mb"></div></div>
+<div class="rev" id="rev" aria-live="polite"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),V=$('#view');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const LABELS=['아쉬워요','조금 아쉬움','괜찮아요','좋아요','최고예요'];
+const DEF_CRIT=[
+ {id:'idea',grp:'기획',name:'아이디어',hint:'주제가 새롭고 기발한가요? 필요한 문제를 풀고 있나요?',award:'아이디어상',w:20,on:true},
+ {id:'design',grp:'디자인',name:'디자인',hint:'색, 글씨, 배치가 보기 좋고 깔끔한가요?',award:'디자인상',w:20,on:true},
+ {id:'ux',grp:'디자인',name:'사용 편의성',hint:'처음 써도 헤매지 않고 쉽게 쓸 수 있나요?',award:'친절한 앱상',w:20,on:true},
+ {id:'done',grp:'기술',name:'완성도',hint:'버그 없이 끝까지 잘 작동하나요?',award:'완성도상',w:20,on:true},
+ {id:'fun',grp:'반응',name:'재미·쓸모',hint:'또 쓰고 싶을 만큼 재밌거나 쓸모 있나요?',award:'인기상',w:20,on:true},
+ {id:'pitch',grp:'발표',name:'발표 전달력',hint:'왜 만들었는지, 어떻게 쓰는지 잘 설명했나요?',award:'발표상',w:10,on:false},
+ {id:'ai',grp:'기술',name:'AI 활용',hint:'AI를 똑똑하게 활용해서 만들었나요?',award:'AI 활용상',w:10,on:false}];
+const EXAMPLE=[['요리 미니게임','민준, 서연','재료를 순서대로 받아 요리 완성'],['우리반 시간표','지호','오늘 수업과 준비물을 한눈에'],['분리수거 퀴즈','하은, 도윤','헷갈리는 분리수거를 퀴즈로'],['감정 일기','유나','하루 기분을 색으로 기록']];
+const blank=()=>({title:'우리반 웹앱 어워드',projects:[],criteria:clone(DEF_CRIT),mix:70,pin:''});
+
+let db=null,mode='wait',setup=null,votes=[],tab='eval',unlocked=false,ev=null,draft=null,dirty=false;
+
+/* ---------- 저장소 ---------- */
+const LK='webapp-award-v1';
+function loadLocal(){try{const o=JSON.parse(localStorage.getItem(LK)||'{}');setup=o.setup||null;votes=o.votes||[]}catch(e){}}
+function saveLocal(){try{localStorage.setItem(LK,JSON.stringify({setup,votes}))}catch(e){}}
+function sync(t,cls){const s=$('#sync');s.className='sync '+(cls||'');s.querySelector('span').textContent=t}
+async function boot(){
+ render();
+ const timer=setTimeout(()=>{if(mode==='wait')goLocal()},10000);
+ let d=null;try{d=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){}
+ if(!d){clearTimeout(timer);goLocal();return}
+ db=d;mode='db';let got=0;
+ const done=()=>{if(++got>=2){clearTimeout(timer);sync('저장됨 · 폰을 넘겨도 안전해요','on')}};
+ let a=0,b=0;
+ db.doc('setup/main').onSnapshot(s=>{setup=s.exists?s.data():null;if(!s.metadata.fromCache&&!a++)done();render()},e=>{sync('저장소 연결이 끊겼어요','warn')});
+ db.collection('votes').onSnapshot(s=>{votes=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache&&!b++)done();if(tab!=='eval')render()},e=>{sync('저장소 연결이 끊겼어요','warn')});
+}
+function goLocal(){if(mode==='db')return;mode='local';loadLocal();sync('이 기기에만 저장돼요','warn');render()}
+async function saveSetup(o){setup=o;if(mode==='db'){try{await db.doc('setup/main').set(o)}catch(e){toast('저장 실패: '+(e.code||'오류'));throw e}}else saveLocal()}
+async function addVote(v){if(mode==='db'){await db.collection('votes').doc(v.id).set(v)}else{votes.push(v);saveLocal()}}
+async function delVote(id){if(mode==='db')await db.doc('votes/'+id).delete();else{votes=votes.filter(v=>v.id!==id);saveLocal()}}
+
+/* ---------- 계산 ---------- */
+const S=()=>setup||blank();
+const active=()=>S().criteria.filter(c=>c.on&&c.w>0);
+function compute(){
+ const P=S().projects,C=active(),pids=new Set(P.map(p=>p.id));
+ const rows=P.map(p=>{const per={};C.forEach(c=>per[c.id]={s:0,n:0});let raters=0;const cms=[];
+  votes.forEach(v=>{const r=v.ratings&&v.ratings[p.id];if(r){raters++;C.forEach(c=>{const x=+r[c.id];if(x>=1&&x<=5){per[c.id].s+=x;per[c.id].n++}})}const cm=v.comments&&v.comments[p.id];if(cm)cms.push(cm)});
+  let ws=0,wt=0;C.forEach(c=>{const q=per[c.id];q.avg=q.n?q.s/q.n:0;if(q.n){ws+=q.avg*c.w;wt+=c.w}});
+  const avg=wt?ws/wt:0,score=avg*20,vc=votes.filter(v=>v.pick===p.id).length;
+  return{p,per,avg,score,vc,raters,cms}});
+ const maxV=Math.max(0,...rows.map(r=>r.vc)),mix=S().mix/100;
+ rows.forEach(r=>{r.vscore=maxV?r.vc/maxV*100:0;r.total=r.score*mix+r.vscore*(1-mix)});
+ rows.sort((a,b)=>b.total-a.total||b.vc-a.vc||b.score-a.score);
+ let rank=0,prev=null;rows.forEach((r,i)=>{const k=r.total.toFixed(1)+'|'+r.vc;if(k!==prev){rank=i+1;prev=k}r.rank=rank});
+ const totalVotes=votes.filter(v=>pids.has(v.pick)).length;
+ return{rows,C,totalVotes,ballots:votes.length};
+}
+
+/* ---------- 탭 ---------- */
+function go(t){if((t==='result'||t==='setup')&&S().pin&&!unlocked){askPin(()=>{unlocked=true;go(t)});return}
+ if(t==='eval'&&tab!=='eval')unlocked=false;
+ if(tab==='setup'&&t!=='setup'&&dirty&&!confirmLeave(t))return;
+ tab=t;if(t==='setup'){draft=clone(S());dirty=false}render();scrollTo(0,0)}
+function confirmLeave(t){modal(`<h3>저장하지 않았어요</h3><p class="muted">설정에서 바꾼 내용이 사라져요.</p><div class="row2"><button class="btn" data-m="no">돌아가기</button><button class="btn pri" data-m="ok">버리고 이동</button></div>`,{ok:()=>{dirty=false;go(t)}});return false}
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.tab)};
+
+function render(){
+ $('#ttl').innerHTML=esc(S().title).replace(/(\S+)$/,'<span>$1</span>');
+ document.querySelectorAll('[data-tab]').forEach(b=>{if(b.dataset.tab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ if(mode==='wait'){V.innerHTML='<div class="empty">평가 데이터를 불러오는 중이에요…</div>';return}
+ if(tab==='eval')renderEval();else if(tab==='result')renderResult();else renderSetup();
+}
+
+/* ---------- 평가하기 ---------- */
+function renderEval(){
+ const P=S().projects;
+ if(!P.length){V.innerHTML=`<div class="empty"><h2 style="font-size:26px;color:var(--ink)">평가할 앱이 아직 없어요</h2><p>설정에서 학생들이 만든 웹앱을 먼저 등록해 주세요.</p><button class="btn pri" data-a="toSetup">앱 등록하러 가기</button></div>`;return}
+ if(!active().length){V.innerHTML=`<div class="empty">설정에서 평가 항목을 하나 이상 켜 주세요.</div>`;return}
+ if(!ev||ev.stage==='intro'){
+  ev=ev||{stage:'intro',who:'',team:null};
+  V.innerHTML=`<div class="card">
+   <p class="step"><span>평가자 정보</span><span>지금까지 ${votes.length}명 평가 완료</span></p>
+   <h2 style="font-size:30px;margin:6px 0 4px">이번 평가자는 누구인가요?</h2>
+   <p class="muted">내 팀의 앱은 평가와 투표에서 빠져요. 앱 순서는 사람마다 섞여서 나와요.</p>
+   <label class="fld"><span>이름 또는 번호 <small class="muted">(비워 두면 익명)</small></span><input class="in" id="who" maxlength="20" value="${esc(ev.who)}" autocomplete="off"></label>
+   <div class="fld"><span>내가 만든 앱</span><div class="chips" id="teams">${P.map(p=>`<button class="chip" data-team="${esc(p.id)}" aria-pressed="${ev.team===p.id}">${esc(p.name)}</button>`).join('')}<button class="chip" data-team="none" aria-pressed="${ev.team==='none'}">선생님·손님 (없음)</button></div></div>
+   <div class="nav"><button class="btn pri" data-a="begin" ${ev.team?'':'disabled'}>평가 시작</button></div></div>`;
+  $('#who').oninput=e=>ev.who=e.target.value;return}
+ if(ev.stage==='rate'){
+  const p=P.find(x=>x.id===ev.order[ev.i]),n=ev.order.length,C=active(),r=ev.ratings[p.id]||(ev.ratings[p.id]={});
+  const ok=C.every(c=>r[c.id]);
+  V.innerHTML=`<div class="card app">
+   <p class="step"><span>앱 ${ev.i+1} / ${n}</span><span>${esc(ev.who||'익명')} 평가 중</span></p>
+   <div class="prog"><b style="width:${(ev.i)/(n+1)*100}%"></b></div>
+   <h2>${esc(p.name)}</h2><p class="muted" style="margin:0 0 6px">${esc(p.makers)}${p.desc?' · '+esc(p.desc):''}</p>
+   ${C.map(c=>`<div class="crit"><div class="ch"><b>${esc(c.name)}</b><span class="grp">${esc(c.grp||'기타')}</span></div><p class="hint">${esc(c.hint)}</p>
+    <div class="scale" data-c="${esc(c.id)}">${[1,2,3,4,5].map(k=>`<button data-v="${k}" aria-pressed="${r[c.id]===k}" aria-label="${k}점 ${LABELS[k-1]}"><b>${k}</b><small>${LABELS[k-1]}</small></button>`).join('')}</div></div>`).join('')}
+   <label class="fld"><span>한마디 <small class="muted">(선택 · 칭찬이나 아이디어)</small></span><textarea class="in" id="cm" rows="2" maxlength="140">${esc(ev.comments[p.id]||'')}</textarea></label>
+   <div class="nav"><button class="btn" data-a="prev">${ev.i?'이전 앱':'처음으로'}</button><button class="btn pri" data-a="next" ${ok?'':'disabled'}>${ev.i<n-1?'다음 앱':'1등 투표하기'}</button></div>
+   ${ok?'':'<p class="muted small" style="text-align:center;margin:8px 0 0">모든 항목에 점수를 주면 넘어갈 수 있어요</p>'}</div>`;
+  $('#cm').oninput=e=>ev.comments[p.id]=e.target.value;
+  V.querySelectorAll('.scale').forEach(s=>s.onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;r[s.dataset.c]=+b.dataset.v;s.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+   const all=C.every(c=>r[c.id]),nx=V.querySelector('[data-a=next]');nx.disabled=!all;const hint=V.querySelector('.small');if(all&&hint)hint.remove()});
+  return}
+ if(ev.stage==='vote'){
+  const C=active(),list=ev.order.map(id=>P.find(p=>p.id===id)).filter(Boolean);
+  const my=id=>{const r=ev.ratings[id];let s=0,w=0;C.forEach(c=>{if(r&&r[c.id]){s+=r[c.id]*c.w;w+=c.w}});return w?s/w:0};
+  V.innerHTML=`<div class="card">
+   <p class="step"><span>마지막 단계</span><span>${esc(ev.who||'익명')}</span></p><div class="prog"><b style="width:${ev.order.length/(ev.order.length+1)*100}%"></b></div>
+   <h2 style="font-size:30px;margin-bottom:4px">가장 마음에 든 앱 하나에 투표!</h2>
+   <p class="muted">오른쪽 숫자는 내가 준 평균 점수예요. 점수와 상관없이 골라도 돼요.</p>
+   <div class="pickl">${list.map(p=>`<button class="pk" data-pick="${esc(p.id)}" aria-pressed="${ev.pick===p.id}"><span class="dot"></span><span class="nm"><b>${esc(p.name)}</b><small>${esc(p.makers)}</small></span><span class="av">${my(p.id).toFixed(1)}</span></button>`).join('')}</div>
+   <div class="nav"><button class="btn" data-a="back">점수 다시 보기</button><button class="btn pri" data-a="submit" ${ev.pick?'':'disabled'}>제출하기</button></div></div>`;return}
+ if(ev.stage==='done'){
+  V.innerHTML=`<div class="card done"><svg class="handoff" viewBox="0 0 140 140" aria-hidden="true"><rect x="45" y="18" width="50" height="96" rx="10" fill="var(--ink)"/><rect x="51" y="28" width="38" height="72" rx="4" fill="var(--yel)"/><path d="M60 64l8 8 14-16" stroke="var(--ink)" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M20 98c14-6 26-4 34 6M120 98c-14-6-26-4-34 6" stroke="var(--acc)" stroke-width="8" fill="none" stroke-linecap="round"/></svg>
+   <p class="big hd">고마워요!</p><p class="lead">평가가 저장됐어요.<br>이제 폰을 <b>다음 친구</b>에게 넘겨 주세요.</p>
+   <div class="nav"><button class="btn pri" data-a="nextPerson" style="flex:none;margin:auto;padding:0 34px">다음 사람 평가 시작</button></div></div>`}
+}
+V.addEventListener('click',async e=>{
+ const tm=e.target.closest('[data-team]');if(tm&&ev){ev.team=tm.dataset.team;V.querySelectorAll('[data-team]').forEach(x=>x.setAttribute('aria-pressed',String(x===tm)));V.querySelector('[data-a=begin]').disabled=false;return}
+ const pk=e.target.closest('[data-pick]');if(pk&&ev){ev.pick=pk.dataset.pick;V.querySelectorAll('[data-pick]').forEach(x=>x.setAttribute('aria-pressed',String(x===pk)));V.querySelector('[data-a=submit]').disabled=false;return}
+ const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+ if(a==='toSetup')return go('setup');
+ if(a==='begin'){const ids=S().projects.map(p=>p.id).filter(id=>id!==ev.team);
+  if(!ids.length){toast('평가할 수 있는 다른 앱이 없어요');return}
+  for(let i=ids.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[ids[i],ids[j]]=[ids[j],ids[i]]}
+  Object.assign(ev,{stage:'rate',order:ids,i:0,ratings:{},comments:{},pick:null});renderEval();scrollTo(0,0);return}
+ if(a==='prev'){if(ev.i>0){ev.i--;renderEval();scrollTo(0,0)}else modal(`<h3>처음으로 돌아갈까요?</h3><p class="muted">지금까지 준 점수가 지워져요.</p><div class="row2"><button class="btn" data-m="no">계속 평가</button><button class="btn pri" data-m="ok">처음으로</button></div>`,{ok:()=>{ev=null;renderEval()}});return}
+ if(a==='next'){if(ev.i<ev.order.length-1)ev.i++;else ev.stage='vote';renderEval();scrollTo(0,0);return}
+ if(a==='back'){ev.stage='rate';ev.i=ev.order.length-1;renderEval();return}
+ if(a==='submit'){b.disabled=true;b.textContent='저장 중…';
+  const C=active(),ratings={};ev.order.forEach(id=>{ratings[id]={};C.forEach(c=>ratings[id][c.id]=ev.ratings[id][c.id])});
+  const comments={};for(const k in ev.comments){const t=ev.comments[k].trim();if(t)comments[k]=t.slice(0,140)}
+  const v={id:uid(),who:ev.who.trim().slice(0,20)||'익명',team:ev.team,ratings,comments,pick:ev.pick,at:Date.now()};
+  try{await addVote(v);ev.stage='done';renderEval();scrollTo(0,0);confetti(40)}catch(err){b.disabled=false;b.textContent='다시 제출';toast(err&&err.code==='quota_exceeded'?'저장 공간이 가득 찼어요':'저장하지 못했어요. 다시 눌러 주세요')}return}
+ if(a==='nextPerson'){ev=null;renderEval();scrollTo(0,0);return}
+ if(a==='reveal')return startReveal();
+ if(a==='copy')return copyResult(b);
+ if(a==='delVote'){const id=b.dataset.id;modal(`<h3>이 평가를 지울까요?</h3><p class="muted">점수와 투표가 결과에서 빠지고 되돌릴 수 없어요.</p><div class="row2"><button class="btn" data-m="no">취소</button><button class="btn pri" data-m="ok">지우기</button></div>`,{ok:async()=>{await delVote(id);renderResult()}});return}
+ if(a==='lock'){unlocked=false;go('eval');return}
+ setupClick(a,b);
+});
+
+/* ---------- 결과 ---------- */
+function bar(l,pct,val,cls=''){return`<div class="bar ${cls}"><span>${l}</span><span class="tr"><b style="width:${Math.max(0,Math.min(100,pct)).toFixed(1)}%"></b></span><span>${val}</span></div>`}
+function renderResult(){
+ const R=compute(),rows=R.rows,mix=S().mix;
+ if(!rows.length){V.innerHTML='<div class="empty">등록된 앱이 없어요. 설정에서 앱을 추가해 주세요.</div>';return}
+ const top=rows.slice(0,3),ord=[top[1],top[0],top[2]];
+ const awards=R.C.map(c=>{const best=rows.filter(r=>r.per[c.id]&&r.per[c.id].n).sort((a,b)=>b.per[c.id].avg-a.per[c.id].avg)[0];return{c,best}});
+ V.innerHTML=`
+ <div class="sec"><div class="stats"><span class="stat"><b>${R.ballots}</b>명 평가</span><span class="stat"><b>${rows.length}</b>개 앱</span><span class="stat"><b>${R.totalVotes}</b>표</span></div>
+  <div class="row2" style="margin-top:12px"><button class="btn pri" data-a="reveal" ${R.ballots?'':'disabled'}>발표 모드</button><button class="btn" data-a="copy">결과 복사</button>${S().pin?'<button class="btn" data-a="lock">잠그고 평가로</button>':''}</div></div>
+ ${R.ballots?`<div class="podium" aria-label="상위 3개 앱">${ord.map((r,i)=>r?`<div class="pod p${[2,1,3][i]}"><div class="nm">${esc(r.p.name)}</div><div class="sc">${r.total.toFixed(1)}</div><div class="blk">${r.rank}</div></div>`:'<div></div>').join('')}</div><div class="base"></div>`:'<div class="empty">아직 평가가 없어요. 평가하기 탭에서 폰을 돌려 주세요.</div>'}
+ <div class="sec"><h2>종합 순위</h2>
+  <p class="how">종합 점수 = 평가 점수 ${mix}% + 투표 점수 ${100-mix}%. 평가 점수는 항목별 평균(5점 만점)을 가중치대로 합쳐 100점으로 바꾼 값, 투표 점수는 최다 득표 앱을 100으로 본 비율이에요. 동점이면 득표수, 그다음 평가 점수로 정해요.</p>
+  ${rows.map(r=>`<div class="rk ${r.rank===1&&R.ballots?'first':''}"><span class="n">${r.rank}</span><span class="nm"><b>${esc(r.p.name)}</b><small>${esc(r.p.makers)} · ${r.raters}명이 평가</small></span><span class="tot">${r.total.toFixed(1)}<small>종합</small></span>
+   <div class="bars">${bar('평가',r.score,r.score.toFixed(1)+'점')}${bar('투표',r.vscore,r.vc+'표','v')}</div></div>`).join('')}</div>
+ <div class="sec"><h2>부문별 1위</h2><div class="awards">${awards.map(({c,best})=>`<div class="aw"><small>${esc(c.award||c.name)}</small><b>${best?esc(best.p.name):'—'}</b><span>${esc(c.name)} 평균 ${best?best.per[c.id].avg.toFixed(2):'-'} / 5</span></div>`).join('')}
+  <div class="aw"><small>최다 득표상</small><b>${(()=>{const m=[...rows].sort((a,b)=>b.vc-a.vc)[0];return m&&m.vc?esc(m.p.name):'—'})()}</b><span>친구들이 가장 많이 고른 앱</span></div></div></div>
+ <div class="sec"><h2>앱별 상세</h2>${rows.map(r=>`<details class="dt"><summary>${r.rank}위 · ${esc(r.p.name)}</summary>
+  <div class="bars" style="padding-bottom:12px">${R.C.map(c=>bar(esc(c.name),r.per[c.id].avg/5*100,r.per[c.id].n?r.per[c.id].avg.toFixed(2):'-')).join('')}</div>
+  ${r.cms.length?`<p style="font-weight:700;margin:4px 0">친구들의 한마디</p>${r.cms.map(t=>`<div class="cm">${esc(t)}</div>`).join('')}`:'<p class="muted small">남긴 한마디가 없어요.</p>'}<div style="height:10px"></div></details>`).join('')}</div>
+ <div class="sec"><h2>평가 기록</h2>${votes.length?[...votes].sort((a,b)=>b.at-a.at).map(v=>{const tp=S().projects.find(p=>p.id===v.team),pk=S().projects.find(p=>p.id===v.pick);
+  return`<div class="ball"><span><b>${esc(v.who)}</b> <small class="muted">${tp?esc(tp.name)+' 팀':'선생님·손님'} · ${new Date(v.at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})} · 투표: ${pk?esc(pk.name):'-'}</small></span><button class="x" data-a="delVote" data-id="${esc(v.id)}">지우기</button></div>`}).join(''):'<p class="muted">아직 없어요.</p>'}</div>`;
+}
+function copyResult(b){const R=compute();let t=`${S().title} 결과 (${R.ballots}명 평가)\n\n`;
+ R.rows.forEach(r=>t+=`${r.rank}위 ${r.p.name} (${r.p.makers}) - 종합 ${r.total.toFixed(1)} / 평가 ${r.score.toFixed(1)} / ${r.vc}표\n`);
+ t+='\n부문별 1위\n';R.C.forEach(c=>{const best=R.rows.filter(r=>r.per[c.id].n).sort((a,b)=>b.per[c.id].avg-a.per[c.id].avg)[0];t+=`${c.award||c.name}: ${best?best.p.name:'-'}\n`});
+ navigator.clipboard.writeText(t).then(()=>{b.textContent='복사됨!';setTimeout(()=>b.textContent='결과 복사',1500)},()=>toast('복사할 수 없는 환경이에요'))}
+
+/* ---------- 발표 모드 ---------- */
+let rv=null;const RV=$('#rev');
+function startReveal(){const R=compute();rv={rows:R.rows.slice(0,Math.min(R.rows.length,5)).reverse(),i:-1};
+ RV.classList.add('on');RV.innerHTML=`<p class="rn">${esc(S().title)}</p><p class="rnm" style="font-size:clamp(30px,7vw,56px)">결과 발표!</p><p class="rsc">상위 ${rv.rows.length}개 앱을 낮은 순위부터 공개해요</p><button class="btn" id="rvn">시작</button><button class="btn cls" id="rvx">닫기</button>`;bindRev()}
+function stepReveal(){rv.i++;if(rv.i>=rv.rows.length){RV.classList.remove('on');return}
+ const r=rv.rows[rv.i],last=rv.i===rv.rows.length-1;
+ RV.innerHTML=`${last?'<svg class="trophy" viewBox="0 0 120 120" aria-hidden="true"><path d="M36 18h48v28a24 24 0 0 1-48 0z" fill="#ffc83d"/><path d="M36 26H20v8a16 16 0 0 0 16 16M84 26h16v8a16 16 0 0 1-16 16" stroke="#ffc83d" stroke-width="7" fill="none"/><rect x="54" y="68" width="12" height="18" fill="#ffc83d"/><rect x="38" y="86" width="44" height="12" rx="3" fill="#ff4f3a"/><circle cx="50" cy="32" r="5" fill="#fff" opacity=".6"/></svg>':''}
+  <p class="rn">${r.rank}위</p><p class="rnm">${esc(r.p.name)}</p><p class="rsc">${esc(r.p.makers)} · 종합 ${r.total.toFixed(1)}점 · ${r.vc}표</p>
+  <button class="btn" id="rvn">${last?'마치기':'다음 공개'}</button><button class="btn cls" id="rvx">닫기</button>`;bindRev();if(last)confetti(120,RV)}
+function bindRev(){$('#rvn').onclick=stepReveal;$('#rvx').onclick=()=>RV.classList.remove('on')}
+function confetti(n,host=document.body){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const cols=['#ff4f3a','#ffc83d','#4fb8ff','#4fd18b','#c58cff'];
+ for(let i=0;i<n;i++){const d=document.createElement('i');d.className='cf';d.style.cssText=`left:${Math.random()*100}%;background:${cols[i%5]};animation-duration:${2+Math.random()*2.5}s;animation-delay:${Math.random()*.8}s;position:fixed;z-index:70`;host.appendChild(d);setTimeout(()=>d.remove(),5500)}}
+
+/* ---------- 설정 ---------- */
+function renderSetup(){
+ const d=draft,tw=d.criteria.filter(c=>c.on).reduce((s,c)=>s+(+c.w||0),0);
+ V.innerHTML=`
+ <div class="sec"><h2>행사</h2><label class="fld"><span>행사 이름</span><input class="in" data-f="title" maxlength="30" value="${esc(d.title)}"></label></div>
+ <div class="sec"><h2>평가할 앱 <small class="muted" style="font-family:'Noto Sans KR';font-size:15px">${d.projects.length}개</small></h2>
+  ${d.projects.map((p,i)=>`<div class="ap"><input class="in" data-p="${i}" data-k="name" placeholder="앱 이름" value="${esc(p.name)}" maxlength="30"><input class="in mk" data-p="${i}" data-k="makers" placeholder="만든 사람" value="${esc(p.makers)}" maxlength="40"><button class="x" data-a="delP" data-i="${i}" aria-label="삭제" style="grid-row:span 2">✕</button><input class="in full" data-p="${i}" data-k="desc" placeholder="한 줄 소개 (선택)" value="${esc(p.desc)}" maxlength="60"></div>`).join('')}
+  <div class="row2" style="margin-top:12px"><button class="btn" data-a="addP">앱 하나 추가</button>${d.projects.length?'':'<button class="btn" data-a="example">예시 4개 넣기</button>'}</div>
+  <label class="fld"><span>여러 개 한 번에 넣기</span><textarea class="in" id="bulk" rows="3" placeholder="한 줄에 하나씩: 앱 이름 / 만든 사람 / 소개&#10;예) 분리수거 퀴즈 / 하은, 도윤 / 헷갈리는 분리수거를 퀴즈로"></textarea></label>
+  <button class="btn" data-a="bulk">목록에 추가</button></div>
+ <div class="sec"><h2>평가 항목</h2>
+  <p class="how">기획 · 디자인 · 기술 · 반응 · 발표 다섯 갈래로 나눴어요. 켜진 항목만 채점하고, 가중치는 합이 100이 아니어도 비율대로 자동 계산돼요. 각 항목 1위는 결과에서 부문상으로 나와요.</p>
+  ${d.criteria.map((c,i)=>`<div class="crow"><button class="tg" data-a="tog" data-i="${i}" aria-pressed="${c.on}" aria-label="${esc(c.name)} 켜기"></button><input class="in" data-c="${i}" data-k="name" value="${esc(c.name)}" maxlength="14" aria-label="항목 이름"><input class="in awd" data-c="${i}" data-k="award" value="${esc(c.award)}" maxlength="14" aria-label="상 이름"><input class="in" type="number" inputmode="numeric" min="0" max="100" data-c="${i}" data-k="w" value="${c.w}" aria-label="가중치"><small>${esc(c.grp)} · ${esc(c.hint)}</small></div>`).join('')}
+  <p class="muted small">켜진 항목 가중치 합: <b id="tw">${tw}</b></p></div>
+ <div class="sec"><h2>종합 점수 비율</h2><div class="mix"><span>평가 <b id="mA">${d.mix}</b>%</span><input type="range" min="0" max="100" step="5" data-f="mix" value="${d.mix}" aria-label="평가 점수 비율"><span>투표 <b id="mB">${100-d.mix}</b>%</span></div>
+  <p class="muted small">점수만으로 정하려면 100, 투표로만 정하려면 0으로 두세요.</p></div>
+ <div class="sec"><h2>선생님 잠금</h2><label class="fld"><span>4자리 비밀번호 <small class="muted">(비우면 잠금 없음)</small></span><input class="in" data-f="pin" inputmode="numeric" maxlength="4" pattern="[0-9]*" value="${esc(d.pin)}" style="max-width:180px" autocomplete="off"></label>
+  <p class="muted small">설정하면 학생이 폰을 들고 있을 때 결과와 설정을 열 수 없어요. 평가 탭으로 가면 다시 잠겨요. 장난 방지용이라 보안 장치는 아니에요.</p></div>
+ <div class="sec danger"><h2 style="font-size:22px">평가 기록 비우기</h2><p class="muted small">새 반에서 다시 쓸 때. 앱 목록과 설정은 남아요. 지금 ${votes.length}개 기록.</p><button class="btn" data-a="wipe" ${votes.length?'':'disabled'}>평가 기록 모두 지우기</button></div>
+ <div class="savebar"><span id="dirty">${dirty?'저장하지 않은 변경이 있어요':'모두 저장됨'}</span><button class="btn pri" data-a="save">저장</button></div>`;
+ V.querySelectorAll('[data-p]').forEach(x=>x.oninput=()=>{d.projects[x.dataset.p][x.dataset.k]=x.value;mark()});
+ V.querySelectorAll('[data-c]').forEach(x=>x.oninput=()=>{const c=d.criteria[x.dataset.c];c[x.dataset.k]=x.dataset.k==='w'?Math.max(0,Math.min(100,+x.value||0)):x.value;mark();$('#tw').textContent=d.criteria.filter(c=>c.on).reduce((s,c)=>s+(+c.w||0),0)});
+ V.querySelectorAll('[data-f]').forEach(x=>x.oninput=()=>{const f=x.dataset.f;d[f]=f==='mix'?+x.value:f==='pin'?x.value.replace(/\D/g,'').slice(0,4):x.value;if(f==='pin'&&x.value!==d.pin)x.value=d.pin;if(f==='mix'){$('#mA').textContent=d.mix;$('#mB').textContent=100-d.mix}mark()});
+}
+function mark(){dirty=true;const s=$('#dirty');if(s)s.textContent='저장하지 않은 변경이 있어요'}
+function setupClick(a,b){const d=draft;if(!d)return;
+ if(a==='addP'){d.projects.push({id:uid(),name:'',makers:'',desc:''});mark();renderSetup();const ins=V.querySelectorAll('[data-k=name][data-p]');ins[ins.length-1]?.focus();return}
+ if(a==='delP'){const i=+b.dataset.i,p=d.projects[i],has=votes.some(v=>v.ratings&&v.ratings[p.id]);
+  const del=()=>{d.projects.splice(i,1);mark();renderSetup()};
+  if(has)modal(`<h3>${esc(p.name||'이 앱')}을 뺄까요?</h3><p class="muted">이미 받은 점수가 결과에서 빠져요.</p><div class="row2"><button class="btn" data-m="no">취소</button><button class="btn pri" data-m="ok">빼기</button></div>`,{ok:del});else del();return}
+ if(a==='example'){EXAMPLE.forEach(([n,m,s])=>d.projects.push({id:uid(),name:n,makers:m,desc:s}));mark();renderSetup();toast('예시를 넣었어요. 실제 앱으로 바꿔 주세요');return}
+ if(a==='bulk'){const t=$('#bulk').value.split('\n').map(l=>l.trim()).filter(Boolean);t.forEach(l=>{const[n,m,s]=l.split('/').map(x=>(x||'').trim());if(n)d.projects.push({id:uid(),name:n.slice(0,30),makers:(m||'').slice(0,40),desc:(s||'').slice(0,60)})});if(t.length){mark();renderSetup();toast(`${t.length}개 추가했어요`)}return}
+ if(a==='tog'){const c=d.criteria[+b.dataset.i];c.on=!c.on;if(c.on&&!c.w)c.w=10;mark();renderSetup();return}
+ if(a==='save'){d.projects=d.projects.filter(p=>p.name.trim()).map(p=>({...p,name:p.name.trim(),makers:p.makers.trim(),desc:(p.desc||'').trim()}));
+  if(!d.criteria.some(c=>c.on&&c.w>0)){toast('평가 항목을 하나 이상 켜고 가중치를 주세요');return}
+  b.disabled=true;saveSetup(clone(d)).then(()=>{dirty=false;draft=clone(d);renderSetup();toast('저장했어요');render()}).catch(()=>{b.disabled=false});return}
+ if(a==='wipe'){modal(`<h3>평가 기록 ${votes.length}개를 모두 지울까요?</h3><p class="muted">점수, 투표, 한마디가 전부 사라지고 되돌릴 수 없어요.</p><div class="row2"><button class="btn" data-m="no">취소</button><button class="btn pri" data-m="ok">모두 지우기</button></div>`,{ok:async()=>{for(const v of [...votes])await delVote(v.id);renderSetup();toast('지웠어요')}});return}
+}
+
+/* ---------- 모달 · 알림 ---------- */
+const M=$('#modal'),MB=$('#mb');
+function modal(html,acts={}){MB.innerHTML=html;M.classList.add('on');(MB.querySelector('input')||MB.querySelector('[data-m=ok]')||MB.querySelector('button'))?.focus();
+ MB.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;if(b.dataset.m==='no'){close();return}const f=acts[b.dataset.m];if(f){const r=f();if(r!==false)close()}}}
+function close(){M.classList.remove('on')}
+M.onclick=e=>{if(e.target===M)close()};addEventListener('keydown',e=>{if(e.key==='Escape'){close();RV.classList.remove('on')}});
+function askPin(ok){modal(`<h3>선생님 확인</h3><p class="muted">결과와 설정은 비밀번호가 필요해요.</p><input class="in" id="pinIn" inputmode="numeric" maxlength="4" autocomplete="off" style="font-size:24px;letter-spacing:10px;text-align:center"><p class="small" id="pinErr" style="color:var(--acc);min-height:20px;margin:6px 0"></p><div class="row2"><button class="btn" data-m="no">취소</button><button class="btn pri" data-m="ok">열기</button></div>`,
+ {ok:()=>{if($('#pinIn').value===S().pin){setTimeout(ok,0);return true}$('#pinErr').textContent='비밀번호가 달라요';$('#pinIn').value='';$('#pinIn').focus();return false}});
+ $('#pinIn').onkeydown=e=>{if(e.key==='Enter')MB.querySelector('[data-m=ok]').click()}}
+let tt;function toast(t){let d=$('#toast');if(!d){d=document.createElement('div');d.id='toast';d.style.cssText='position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:700;z-index:80;max-width:90vw;text-align:center;transition:opacity .3s';document.body.appendChild(d)}d.textContent=t;d.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>d.style.opacity=0,2200)}
+
+boot();
+}
+</script>
+</body></html>

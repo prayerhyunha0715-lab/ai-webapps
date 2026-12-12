@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>네온 호라이즌 드라이브 - 게임패드 지원 3D 드라이빙</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090514;
+            font-family: 'Noto Sans KR', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        .glass-panel {
+            background: rgba(15, 12, 36, 0.72);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+        }
+        .neon-text-cyan {
+            text-shadow: 0 0 10px rgba(34, 211, 238, 0.8), 0 0 20px rgba(34, 211, 238, 0.4);
+        }
+        .neon-text-pink {
+            text-shadow: 0 0 10px rgba(244, 114, 182, 0.8), 0 0 20px rgba(244, 114, 182, 0.4);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 15px rgba(34, 211, 238, 0.4); }
+            50% { box-shadow: 0 0 28px rgba(34, 211, 238, 0.9); }
+        }
+        .btn-glow {
+            animation: pulseGlow 2s infinite;
+        }
+    </style>
+</head>
+<body class="text-white">
+    <div id="game-container">
+        <!-- Three.js 캔버스가 삽입되는 영역 -->
+        <div id="canvas-mount" class="w-full h-full"></div>
+
+        <!-- 상단 HUD: 게임패드 연결 상태 & 주행 정보 -->
+        <div class="absolute top-0 left-0 right-0 p-3 sm:p-5 flex flex-wrap justify-between items-start gap-3 pointer-events-none z-10">
+            <!-- 좌측 상단: 게임패드 연결 상태 및 실시간 입력 모니터 -->
+            <div class="glass-panel rounded-2xl p-3 sm:p-4 pointer-events-auto max-w-xs sm:max-w-sm transition-all">
+                <div class="flex items-center gap-2.5">
+                    <span id="gamepad-dot" class="w-3 h-3 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span id="gamepad-status-text" class="text-xs sm:text-sm font-bold text-amber-300">
+                        패드를 연결하고 아무 버튼이나 누르세요
+                    </span>
+                </div>
+                <p id="gamepad-name" class="text-[11px] text-slate-400 mt-1 truncate">
+                    키보드(방향키 / WASD)로도 즉시 플레이 가능
+                </p>
+
+                <!-- 실시간 패드 입력 인디케이터 -->
+                <div class="mt-3 pt-2.5 border-t border-slate-700/70 grid grid-cols-3 gap-2 text-[11px]">
+                    <!-- 스틱 조향 시각화 -->
+                    <div class="flex flex-col items-center bg-slate-900/70 rounded-xl p-1.5">
+                        <span class="text-slate-400 mb-1">조향 (스틱)</span>
+                        <div class="w-8 h-8 rounded-full border border-cyan-500/50 relative flex items-center justify-center bg-slate-950">
+                            <div id="stick-indicator" class="w-3 h-3 rounded-full bg-cyan-400 transition-transform duration-75"></div>
+                        </div>
+                    </div>
+                    <!-- 가속 RT / A 시각화 -->
+                    <div class="flex flex-col items-center bg-slate-900/70 rounded-xl p-1.5">
+                        <span class="text-slate-400 mb-1">가속 (RT/A)</span>
+                        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden mt-2">
+                            <div id="accel-bar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 w-0 transition-all duration-75"></div>
+                        </div>
+                        <span id="accel-val" class="font-orbitron text-[10px] text-cyan-300 mt-1">0%</span>
+                    </div>
+                    <!-- 브레이크 LT / B 시각화 -->
+                    <div class="flex flex-col items-center bg-slate-900/70 rounded-xl p-1.5">
+                        <span class="text-slate-400 mb-1">감속 (LT/B)</span>
+                        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden mt-2">
+                            <div id="brake-bar" class="h-full bg-gradient-to-r from-orange-500 to-rose-500 w-0 transition-all duration-75"></div>
+                        </div>
+                        <span id="brake-val" class="font-orbitron text-[10px] text-rose-300 mt-1">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 중앙 상단: 테마 & 점수 / 거리 -->
+            <div class="glass-panel rounded-2xl px-4 py-2.5 sm:px-6 sm:py-3 flex items-center gap-4 sm:gap-7 mx-auto sm:mx-0">
+                <div class="text-center">
+                    <div class="text-[10px] sm:text-xs text-slate-400 font-bold">주행 거리</div>
+                    <div class="font-orbitron text-base sm:text-xl font-extrabold text-cyan-300">
+                        <span id="hud-distance">0.00</span> <span class="text-xs font-normal">km</span>
+                    </div>
+                </div>
+                <div class="h-8 w-px bg-slate-700"></div>
+                <div class="text-center">
+                    <div class="text-[10px] sm:text-xs text-slate-400 font-bold">점수 (SCORE)</div>
+                    <div id="hud-score" class="font-orbitron text-base sm:text-xl font-extrabold text-pink-400">0</div>
+                </div>
+                <div class="h-8 w-px bg-slate-700 hidden md:block"></div>
+                <div class="text-center hidden md:block">
+                    <div class="text-[10px] sm:text-xs text-slate-400 font-bold">현재 구간</div>
+                    <div id="hud-zone" class="text-sm font-bold text-amber-300">네온 해안도로</div>
+                </div>
+            </div>
+
+            <!-- 우측 상단: 일시정지 & 사운드 버튼 -->
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <button id="btn-sound" class="glass-panel hover:bg-slate-800/90 text-cyan-300 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5" title="사운드 켜기/끄기">
+                    <span id="sound-icon">🔊</span>
+                    <span class="hidden sm:inline">사운드</span>
+                </button>
+                <button id="btn-pause" class="glass-panel hover:bg-slate-800/90 text-white px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition">
+                    ⏸ 일시정지
+                </button>
+            </div>
+        </div>
+
+        <!-- 중앙 알림 메시지 배너 (부스트, 구역 변경, 충돌 등) -->
+        <div id="toast-banner" class="absolute top-28 left-1/2 -translate-x-1/2 pointer-events-none z-20 opacity-0 transition-opacity duration-300">
+            <div id="toast-text" class="px-5 py-2 rounded-full bg-cyan-500/20 border border-cyan-400 text-cyan-200 font-bold text-sm sm:text-base shadow-lg backdrop-blur-md">
+                ⚡ 터보 부스트!
+            </div>
+        </div>
+
+        <!-- 하단 HUD: 디지털 속도계 & 부스트 게이지 & 조작 가이드 -->
+        <div class="absolute bottom-3 sm:bottom-5 left-3 right-3 sm:left-6 sm:right-6 flex flex-col sm:flex-row justify-between items-end gap-3 pointer-events-none z-10">
+            <!-- 좌측 하단: 조작법 요약 (데스크톱 표시) -->
+            <div class="glass-panel rounded-2xl p-3 text-xs text-slate-300 hidden lg:block">
+                <div class="font-bold text-cyan-300 mb-1.5">🎮 게임패드 & 키보드 조작 안내</div>
+                <div class="grid grid-cols-2 gap-x-4 gap-y-1">
+                    <span><strong class="text-white">아날로그 스틱 / D-Pad</strong> : 조향</span>
+                    <span><strong class="text-white">← / → 또는 A / D</strong> : 좌우 조향</span>
+                    <span><strong class="text-emerald-400">RT (R2) / A (✕)</strong> : 가속</span>
+                    <span><strong class="text-emerald-400">↑ 또는 W</strong> : 가속</span>
+                    <span><strong class="text-rose-400">LT (L2) / B (○)</strong> : 브레이크/후진</span>
+                    <span><strong class="text-rose-400">↓ 또는 S</strong> : 브레이크/후진</span>
+                    <span><strong class="text-amber-300">X (□) / RB</strong> : 니트로 부스트</span>
+                    <span><strong class="text-amber-300">Start / Space</strong> : 일시정지/부스트</span>
+                </div>
+            </div>
+
+            <!-- 모바일/터치 보조 컨트롤러 (터치 기기용) -->
+            <div class="flex sm:hidden w-full justify-between items-center pointer-events-auto gap-2">
+                <div class="flex gap-2">
+                    <button id="touch-left" class="glass-panel active:bg-cyan-500/40 w-14 h-14 rounded-2xl text-xl font-bold flex items-center justify-center">◀</button>
+                    <button id="touch-right" class="glass-panel active:bg-cyan-500/40 w-14 h-14 rounded-2xl text-xl font-bold flex items-center justify-center">▶</button>
+                </div>
+                <div class="flex gap-2">
+                    <button id="touch-brake" class="glass-panel active:bg-rose-500/40 px-4 h-14 rounded-2xl text-xs font-bold text-rose-300">감속</button>
+                    <button id="touch-boost" class="glass-panel active:bg-amber-500/40 px-3 h-14 rounded-2xl text-xs font-bold text-amber-300">⚡부스트</button>
+                    <button id="touch-accel" class="glass-panel active:bg-emerald-500/40 px-5 h-14 rounded-2xl text-sm font-bold text-emerald-300">가속</button>
+                </div>
+            </div>
+
+            <!-- 우측 하단: 디지털 속도계 & 부스트 & 내구도 -->
+            <div class="glass-panel rounded-2xl p-3.5 sm:p-5 flex items-center gap-4 sm:gap-6 ml-auto">
+                <!-- 니트로 부스트 & 차량 내구도 -->
+                <div class="flex flex-col gap-2.5 w-28 sm:w-36">
+                    <div>
+                        <div class="flex justify-between text-[11px] font-bold mb-1">
+                            <span class="text-amber-300">⚡ 니트로 부스트</span>
+                            <span id="nitro-pct" class="font-orbitron text-amber-200">100%</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-amber-500/30">
+                            <div id="nitro-bar" class="h-full bg-gradient-to-r from-amber-500 via-yellow-400 to-cyan-300 w-full transition-all duration-100"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[11px] font-bold mb-1">
+                            <span class="text-pink-300">🛡️ 차량 내구도</span>
+                            <span id="hp-pct" class="font-orbitron text-pink-200">100%</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-pink-500/30">
+                            <div id="hp-bar" class="h-full bg-gradient-to-r from-rose-500 to-pink-400 w-full transition-all duration-150"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 디지털 속도계 -->
+                <div class="text-right border-l border-slate-700/80 pl-4 sm:pl-6">
+                    <div id="speed-display" class="font-orbitron text-4xl sm:text-5xl font-black text-white neon-text-cyan leading-none">
+                        0
+                    </div>
+                    <div class="font-orbitron text-xs sm:text-sm font-bold text-cyan-400 tracking-widest mt-1">
+                        KM/H
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 시작 / 일시정지 / 게임오버 오버레이 모달 -->
+        <div id="overlay-screen" class="absolute inset-0 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 z-30">
+            <div class="glass-panel rounded-3xl max-w-lg w-full p-6 sm:p-8 text-center border-cyan-400/50">
+                <div class="inline-block px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold mb-3">
+                    HTML5 GAMEPAD API + 3D ARCADE RACER
+                </div>
+                <h1 id="overlay-title" class="text-3xl sm:text-4xl font-black tracking-tight text-white neon-text-pink mb-2">
+                    네온 호라이즌 드라이브
+                </h1>
+                <p id="overlay-subtitle" class="text-slate-300 text-sm sm:text-base mb-6">
+                    게임패드(Xbox, PlayStation, 일반 패드) 또는 키보드로 끝없는 네온 하이웨이를 질주하세요!
+                </p>
+
+                <!-- 최종 결과 요약 (게임오버 시 표시) -->
+                <div id="result-box" class="hidden bg-slate-900/80 rounded-2xl p-4 mb-6 border border-slate-700 grid grid-cols-3 gap-2">
+                    <div>
+                        <div class="text-xs text-slate-400">최종 점수</div>
+                        <div id="final-score" class="font-orbitron text-lg sm:text-xl font-bold text-pink-400">0</div>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-400">주행 거리</div>
+                        <div id="final-dist" class="font-orbitron text-lg sm:text-xl font-bold text-cyan-300">0.00 km</div>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-400">최고 속도</div>
+                        <div id="final-maxspeed" class="font-orbitron text-lg sm:text-xl font-bold text-amber-300">0 km/h</div>
+                    </div>
+                </div>
+
+                <!-- 컨트롤러 매핑 카드 -->
+                <div class="bg-slate-900/75 rounded-2xl p-4 mb-6 text-left border border-slate-800">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-cyan-300">🎮 컨트롤러 매핑 가이드</span>
+                        <span id="modal-pad-badge" class="text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">
+                            패드 대기 중
+                        </span>
+                    </div>
+                    <ul class="text-xs sm:text-sm text-slate-300 space-y-1.5">
+                        <li>• <span class="text-white font-bold">왼쪽 아날로그 스틱 / 십자키</span> : 정밀 좌우 조향</li>
+                        <li>• <span class="text-emerald-400 font-bold">RT (R2) 트리거 / A (✕) 버튼</span> : 가속</li>
+                        <li>• <span class="text-rose-400 font-bold">LT (L2) 트리거 / B (○) 버튼</span> : 브레이크 및 후진</li>
+                        <li>• <span class="text-amber-300 font-bold">X (□) / RB 버튼</span> : 니트로 터보 부스트</li>
+                        <li>• <span class="text-cyan-300 font-bold">Start / Options 버튼</span> : 게임 시작 / 일시정지 / 재시작</li>
+                    </ul>
+                </div>
+
+                <button id="btn-start" class="w-full py-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-lg tracking-wide shadow-lg btn-glow transition transform active:scale-95">
+                    주행 시작하기 (패드 A / Enter)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 네온 호라이즌 드라이브 (Neon Horizon Drive)
+         * - Three.js 기반 3D 아케이드 드라이빙 게임
+         * - HTML5 Gamepad API 완벽 지원 (아날로그 축 데드존, 트리거 압력 감지, 진동 햅틱 피드백)
+         * - Web Audio API 기반 실시간 엔진음, 부스트음, 충돌음 합성
+         */
+
+        // ==========================================
+        // 1. 오디오 엔진 (Web Audio API 프로시저럴 사운드)
+        // ==========================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.enabled = true;
+                this.engineOsc = null;
+                this.engineGain = null;
+                this.subOsc = null;
+                this.initialized = false;
+            }
+
+            init() {
+                if (this.initialized) return;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+
+                    // 메인 엔진 사운드 (톱니파 + 로우패스 필터)
+                    this.engineOsc = this.ctx.createOscillator();
+                    this.engineOsc.type = 'sawtooth';
+                    this.engineOsc.frequency.value = 55;
+
+                    this.subOsc = this.ctx.createOscillator();
+                    this.subOsc.type = 'triangle';
+                    this.subOsc.frequency.value = 27.5;
+
+                    this.filter = this.ctx.createBiquadFilter();
+                    this.filter.type = 'lowpass';
+                    this.filter.frequency.value = 260;
+
+                    this.engineGain = this.ctx.createGain();
+                    this.engineGain.gain.value = 0.0;
+
+                    this.engineOsc.connect(this.filter);
+                    this.subOsc.connect(this.filter);
+                    this.filter.connect(this.engineGain);
+                    this.engineGain.connect(this.ctx.destination);
+
+                    this.engineOsc.start();
+                    this.subOsc.start();
+                    this.initialized = true;
+                } catch (e) {
+                    console.warn('Web Audio API 초기화 실패:', e);
+                }
+            }
+
+            updateEngine(speedRatio, isBoosting, isPlaying) {
+                if (!this.initialized || !this.enabled || !isPlaying) {
+                    if (this.engineGain && this.ctx) {
+                        this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+                    }
+                    return;
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+
+                // 속도에 따른 엔진 RPM 주파수 변화
+                const baseFreq = 48 + speedRatio * 145 + (isBoosting ? 45 : 0);
+                this.engineOsc.frequency.setTargetAtTime(baseFreq, this.ctx.currentTime, 0.05);
+                this.subOsc.frequency.setTargetAtTime(baseFreq * 0.5, this.ctx.currentTime, 0.05);
+                this.filter.frequency.setTargetAtTime(220 + speedRatio * 900 + (isBoosting ? 500 : 0), this.ctx.currentTime, 0.05);
+
+                const targetVol = 0.045 + speedRatio * 0.065;
+                this.engineGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.06);
+            }
+
+            playBoost() {
+                if (!this.initialized || !this.enabled) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(220, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, this.ctx.currentTime + 0.35);
+
+                gain.gain.setValueAtTime(0.14, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.38);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.4);
+            }
+
+            playCrash() {
+                if (!this.initialized || !this.enabled) return;
+                // 화이트 노이즈 기반 충돌 충격음
+                const bufferSize = this.ctx.sampleRate * 0.35;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.1));
+                }
+
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 450;
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.32, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.35);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start();
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                if (!this.enabled && this.engineGain && this.ctx) {
+                    this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+                }
+                return this.enabled;
+            }
+        }
+
+        // ==========================================
+        // 2. HTML5 게임패드 매니저 (Gamepad API)
+        // ==========================================
+        class GamepadManager {
+            constructor() {
+                this.connected = false;
+                this.padIndex = null;
+                this.padId = '';
+                this.deadzone = 0.14;
+
+                // 정규화된 입력 상태
+                this.input = {
+                    steer: 0,       // -1.0 (좌) ~ +1.0 (우)
+                    throttle: 0,    // 0.0 ~ 1.0
+                    brake: 0,       // 0.0 ~ 1.0
+                    boost: false,
+                    startPressed: false
+                };
+                this.prevStartButton = false;
+
+                window.addEventListener('gamepadconnected', (e) => {
+                    this.connected = true;
+                    this.padIndex = e.gamepad.index;
+                    this.padId = e.gamepad.id;
+                    this.updateStatusUI();
+                });
+
+                window.addEventListener('gamepaddisconnected', (e) => {
+                    if (this.padIndex === e.gamepad.index) {
+                        this.connected = false;
+                        this.padIndex = null;
+                        this.padId = '';
+                        this.updateStatusUI();
+                    }
+                });
+            }
+
+            updateStatusUI() {
+                const dot = document.getElementById('gamepad-dot');
+                const statusText = document.getElementById('gamepad-status-text');
+                const nameText = document.getElementById('gamepad-name');
+                const modalBadge = document.getElementById('modal-pad-badge');
+
+                if (this.connected) {
+                    dot.className = 'w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]';
+                    statusText.textContent = '패드 연결됨';
+                    statusText.className = 'text-xs sm:text-sm font-bold text-emerald-400';
+                    nameText.textContent = this.padId || '표준 게임 컨트롤러';
+                    if (modalBadge) {
+                        modalBadge.textContent = '✓ 패드 연결됨';
+                        modalBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold';
+                    }
+                } else {
+                    dot.className = 'w-3 h-3 rounded-full bg-amber-400 animate-pulse';
+                    statusText.textContent = '패드를 연결하고 아무 버튼이나 누르세요';
+                    statusText.className = 'text-xs sm:text-sm font-bold text-amber-300';
+                    nameText.textContent = '키보드(방향키 / WASD)로도 즉시 플레이 가능';
+                    if (modalBadge) {
+                        modalBadge.textContent = '패드 대기 중';
+                        modalBadge.className = 'text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold';
+                    }
+                }
+            }
+
+            applyDeadzone(value) {
+                if (Math.abs(value) < this.deadzone) return 0;
+                const sign = Math.sign(value);
+                return sign * ((Math.abs(value) - this.deadzone) / (1 - this.deadzone));
+            }
+
+            poll() {
+                this.input.steer = 0;
+                this.input.throttle = 0;
+                this.input.brake = 0;
+                this.input.boost = false;
+                this.input.startPressed = false;
+
+                const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+                let gp = null;
+
+                if (this.padIndex !== null && gamepads[this.padIndex]) {
+                    gp = gamepads[this.padIndex];
+                } else {
+                    for (let i = 0; i < gamepads.length; i++) {
+                        if (gamepads[i]) {
+                            gp = gamepads[i];
+                            this.padIndex = i;
+                            this.padId = gp.id;
+                            if (!this.connected) {
+                                this.connected = true;
+                                this.updateStatusUI();
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (!gp) return this.input;
+
+                // 1. 조향 (왼쪽 아날로그 스틱 Axis 0 또는 D-Pad 버튼 14/15)
+                let steerVal = this.applyDeadzone(gp.axes[0] || 0);
+                if (gp.buttons[14]?.pressed) steerVal = -1;
+                if (gp.buttons[15]?.pressed) steerVal = 1;
+                this.input.steer = Math.max(-1, Math.min(1, steerVal));
+
+                // 2. 가속 (RT/R2 버튼 7의 아날로그 값 또는 A/X 버튼 0)
+                const rtValue = gp.buttons[7] ? gp.buttons[7].value : 0;
+                const aPressed = gp.buttons[0]?.pressed ? 1 : 0;
+                this.input.throttle = Math.max(rtValue, aPressed);
+
+                // 3. 브레이크/후진 (LT/L2 버튼 6의 아날로그 값 또는 B/Circle 버튼 1)
+                const ltValue = gp.buttons[6] ? gp.buttons[6].value : 0;
+                const bPressed = gp.buttons[1]?.pressed ? 1 : 0;
+                this.input.brake = Math.max(ltValue, bPressed);
+
+                // 4. 니트로 부스트 (X/Square 버튼 2 또는 RB/R1 버튼 5)
+                this.input.boost = Boolean(gp.buttons[2]?.pressed || gp.buttons[5]?.pressed);
+
+                // 5. Start/Options (버튼 9) 또는 A 버튼(오버레이 상태일 때) 엣지 트리거
+                const startNow = Boolean(gp.buttons[9]?.pressed);
+                if (startNow && !this.prevStartButton) {
+                    this.input.startPressed = true;
+                }
+                this.prevStartButton = startNow;
+
+                return this.input;
+            }
+
+            // 듀얼센스 / Xbox 패드 진동 피드백
+            vibrate(duration = 150, weak = 0.5, strong = 0.8) {
+                if (!this.connected || this.padIndex === null) return;
+                const gp = navigator.getGamepads()[this.padIndex];
+                if (gp && gp.vibrationActuator) {
+                    gp.vibrationActuator.playEffect('dual-rumble', {
+                        startDelay: 0,
+                        duration: duration,
+                        weakMagnitude: weak,
+                        strongMagnitude: strong
+                    }).catch(() => {});
+                }
+            }
+        }
+
+        // ==========================================
+        // 3. 메인 3D 드라이빙 게임 컨트롤러
+        // ==========================================
+        class NeonDriveGame {
+            constructor() {
+                this.sound = new SoundEngine();
+                this.gamepad = new GamepadManager();
+
+                // 게임 상태
+                this.state = 'MENU'; // MENU, PLAYING, PAUSED, GAMEOVER
+                this.speed = 0;      // 내부 속도 단위 (최대 ~320 km/h 매핑)
+                this.maxSpeed = 260;
+                this.boostMaxSpeed = 340;
+                this.carX = 0;       // 도로 좌우 위치 (-7.5 ~ +7.5)
+                this.carVelX = 0;
+                this.roadWidth = 18;
+
+                this.distance = 0;   // km
+                this.score = 0;
+                this.recordMaxSpeed = 0;
+                this.nitro = 100;    // 0 ~ 100
+                this.hp = 100;       // 0 ~ 100
+                this.isBoosting = false;
+                this.invincibleTimer = 0;
+
+                // 도로 환경 테마 (거리에 따라 전환)
+                this.zones = [
+                    { name: '네온 해안도로', fog: 0x0b0722, skyTop: 0x090514, line: 0x22d3ee, grid: 0xf472b6 },
+                    { name: '사이버 메가시티', fog: 0x160829, skyTop: 0x120424, line: 0xf472b6, grid: 0xa855f7 },
+                    { name: '미드나잇 마운틴', fog: 0x041b24, skyTop: 0x021118, line: 0x34d399, grid: 0x06b6d4 }
+                ];
+                this.currentZoneIdx = 0;
+
+                // 키보드 & 터치 입력 상태
+                this.keys = {};
+                this.touchInput = { left: false, right: false, accel: false, brake: false, boost: false };
+
+                // Three.js 구성 요소
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.playerCar = null;
+                this.wheels = [];
+                this.roadStripes = [];
+                this.sceneryProps = [];
+                this.trafficCars = [];
+                this.boostPads = [];
+
+                this.lastTime = performance.now();
+                this.toastTimeout = null;
+
+                this.initThree();
+                this.bindEvents();
+            }
+
+            initThree() {
+                const container = document.getElementById('canvas-mount');
+                this.scene = new THREE.Scene();
+                this.scene.fog = new THREE.FogExp2(0x0b0722, 0.011);
+
+                this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 350);
+                this.camera.position.set(0, 4.2, 8.8);
+                this.camera.lookAt(0, 1.5, -15);
+
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.setClearColor(0x090514);
+                container.appendChild(this.renderer.domElement);
+
+                // 조명 세팅
+                const ambientLight = new THREE.AmbientLight(0x8b9bb4, 0.9);
+                this.scene.add(ambientLight);
+
+                const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+                dirLight.position.set(15, 30, 20);
+                this.scene.add(dirLight);
+
+                // 네온 태양 (레트로웨이브 스타일 배경)
+                const sunGeo = new THREE.CircleGeometry(32, 32);
+                const sunMat = new THREE.MeshBasicMaterial({ color: 0xff2a85, fog: false });
+                this.sunMesh = new THREE.Mesh(sunGeo, sunMat);
+                this.sunMesh.position.set(0, 26, -240);
+                this.scene.add(this.sunMesh);
+
+                // 바닥 지형 (사이버 그리드 평원)
+                const groundGeo = new THREE.PlaneGeometry(500, 500);
+                const groundMat = new THREE.MeshStandardMaterial({
+                    color: 0x0a071c,
+                    roughness: 0.9
+                });
+                const ground = new THREE.Mesh(groundGeo, groundMat);
+                ground.rotation.x = -Math.PI / 2;
+                ground.position.y = -0.05;
+                this.scene.add(ground);
+
+                // 아스팔트 도로 본체
+                const roadGeo = new THREE.PlaneGeometry(this.roadWidth, 400);
+                const roadMat = new THREE.MeshStandardMaterial({
+                    color: 0x161829,
+                    roughness: 0.55,
+                    metalness: 0.2
+                });
+                const road = new THREE.Mesh(roadGeo, roadMat);
+                road.rotation.x = -Math.PI / 2;
+                road.position.z = -150;
+                this.scene.add(road);
+
+                // 도로 좌우 네온 가드레일 라인
+                const railGeo = new THREE.BoxGeometry(0.45, 0.45, 400);
+                this.leftRailMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+                this.rightRailMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+
+                const leftRail = new THREE.Mesh(railGeo, this.leftRailMat);
+                leftRail.position.set(-this.roadWidth / 2 - 0.2, 0.22, -150);
+                this.scene.add(leftRail);
+
+                const rightRail = new THREE.Mesh(railGeo, this.rightRailMat);
+                rightRail.position.set(this.roadWidth / 2 + 0.2, 0.22, -150);
+                this.scene.add(rightRail);
+
+                // 중앙 차선 점선 생성
+                const stripeGeo = new THREE.PlaneGeometry(0.32, 4.5);
+                const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+                for (let z = 10; z > -260; z -= 14) {
+                    const s1 = new THREE.Mesh(stripeGeo, stripeMat);
+                    s1.rotation.x = -Math.PI / 2;
+                    s1.position.set(-3, 0.02, z);
+                    this.scene.add(s1);
+
+                    const s2 = new THREE.Mesh(stripeGeo, stripeMat);
+                    s2.rotation.x = -Math.PI / 2;
+                    s2.position.set(3, 0.02, z);
+                    this.scene.add(s2);
+
+                    this.roadStripes.push(s1, s2);
+                }
+
+                // 도로 외곽 네온 야자수 / 기둥 오브젝트 생성
+                this.createScenery();
+
+                // 플레이어 스포츠카 생성
+                this.createPlayerCar();
+
+                // 초기 트래픽 차량 & 부스트 패드 배치
+                this.resetEntities();
+            }
+
+            createScenery() {
+                const pillarGeo = new THREE.BoxGeometry(0.7, 9, 0.7);
+                const neonTopGeo = new THREE.BoxGeometry(2.6, 0.45, 0.45);
+
+                for (let z = 0; z > -280; z -= 22) {
+                    [-1, 1].forEach(side => {
+                        const group = new THREE.Group();
+                        const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b });
+                        const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+                        pillar.position.y = 4.5;
+                        group.add(pillar);
+
+                        const topMat = new THREE.MeshBasicMaterial({
+                            color: side === -1 ? 0x22d3ee : 0xf472b6
+                        });
+                        const topBar = new THREE.Mesh(neonTopGeo, topMat);
+                        topBar.position.set(side === -1 ? 1.0 : -1.0, 8.8, 0);
+                        group.add(topBar);
+
+                        group.position.set(side * (this.roadWidth / 2 + 2.8), 0, z);
+                        this.scene.add(group);
+                        this.sceneryProps.push(group);
+                    });
+                }
+            }
+
+            createPlayerCar() {
+                this.playerCar = new THREE.Group();
+
+                // 차체 하부
+                const bodyGeo = new THREE.BoxGeometry(2.1, 0.65, 4.3);
+                const bodyMat = new THREE.MeshStandardMaterial({
+                    color: 0x0ea5e9,
+                    metalness: 0.65,
+                    roughness: 0.2
+                });
+                const body = new THREE.Mesh(bodyGeo, bodyMat);
+                body.position.y = 0.65;
+                this.playerCar.add(body);
+
+                // 캐빈 (유리창)
+                const cabinGeo = new THREE.BoxGeometry(1.65, 0.55, 2.1);
+                const cabinMat = new THREE.MeshStandardMaterial({
+                    color: 0x0f172a,
+                    metalness: 0.9,
+                    roughness: 0.1
+                });
+                const cabin = new THREE.Mesh(cabinGeo, cabinMat);
+                cabin.position.set(0, 1.18, -0.2);
+                this.playerCar.add(cabin);
+
+                // 리어 스포일러 (네온 윙)
+                const wingGeo = new THREE.BoxGeometry(2.15, 0.12, 0.45);
+                const wingMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+                const wing = new THREE.Mesh(wingGeo, wingMat);
+                wing.position.set(0, 1.25, 1.9);
+                this.playerCar.add(wing);
+
+                // 테일라이트 (브레이크등)
+                const tailGeo = new THREE.BoxGeometry(1.85, 0.18, 0.1);
+                this.tailLightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+                const tailLight = new THREE.Mesh(tailGeo, this.tailLightMat);
+                tailLight.position.set(0, 0.72, 2.16);
+                this.playerCar.add(tailLight);
+
+                // 부스트 배기 불꽃
+                const flameGeo = new THREE.ConeGeometry(0.24, 1.4, 8);
+                flameGeo.rotateX(Math.PI / 2);
+                const flameMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+                this.flameLeft = new THREE.Mesh(flameGeo, flameMat);
+                this.flameLeft.position.set(-0.55, 0.5, 2.7);
+                this.flameLeft.visible = false;
+
+                this.flameRight = new THREE.Mesh(flameGeo, flameMat);
+                this.flameRight.position.set(0.55, 0.5, 2.7);
+                this.flameRight.visible = false;
+
+                this.playerCar.add(this.flameLeft, this.flameRight);
+
+                // 4개 바퀴
+                const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.35, 16);
+                wheelGeo.rotateZ(Math.PI / 2);
+                const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
+
+                const wheelPositions = [
+                    [-1.08, 0.42, -1.3],
+                    [1.08, 0.42, -1.3],
+                    [-1.08, 0.42, 1.3],
+                    [1.08, 0.42, 1.3]
+                ];
+
+                wheelPositions.forEach(pos => {
+                    const w = new THREE.Mesh(wheelGeo, wheelMat);
+                    w.position.set(...pos);
+                    this.playerCar.add(w);
+                    this.wheels.push(w);
+                });
+
+                this.scene.add(this.playerCar);
+            }
+
+            createTrafficCarMesh(colorHex) {
+                const group = new THREE.Group();
+                const body = new THREE.Mesh(
+                    new THREE.BoxGeometry(2.0, 0.75, 4.1),
+                    new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.4, roughness: 0.35 })
+                );
+                body.position.y = 0.65;
+                group.add(body);
+
+                const roof = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.6, 0.55, 2.2),
+                    new THREE.MeshStandardMaterial({ color: 0x1e293b })
+                );
+                roof.position.y = 1.25;
+                group.add(roof);
+
+                // 후미등
+                const rear = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.7, 0.16, 0.1),
+                    new THREE.MeshBasicMaterial({ color: 0xff3b30 })
+                );
+                rear.position.set(0, 0.7, 2.06);
+                group.add(rear);
+
+                return group;
+            }
+
+            resetEntities() {
+                // 기존 장애물 및 부스트 패드 정리
+                this.trafficCars.forEach(item => this.scene.remove(item.mesh));
+                this.boostPads.forEach(item => this.scene.remove(item.mesh));
+                this.trafficCars = [];
+                this.boostPads = [];
+
+                const lanes = [-6, -2, 2, 6];
+                const colors = [0xf43f5e, 0xf59e0b, 0x8b5cf6, 0xec4899, 0x10b981];
+
+                // 주행 차량(장애물) 9대 생성
+                for (let i = 0; i < 9; i++) {
+                    const color = colors[i % colors.length];
+                    const mesh = this.createTrafficCarMesh(color);
+                    const laneX = lanes[Math.floor(Math.random() * lanes.length)];
+                    const zPos = -45 - i * 32;
+                    mesh.position.set(laneX, 0, zPos);
+                    this.scene.add(mesh);
+
+                    this.trafficCars.push({
+                        mesh,
+                        speed: 55 + Math.random() * 45 // 상대 차량 주행 속도
+                    });
+                }
+
+                // 바닥 부스트 패드 3개 생성
+                const padGeo = new THREE.PlaneGeometry(2.4, 5.5);
+                const padMat = new THREE.MeshBasicMaterial({
+                    color: 0x22d3ee,
+                    transparent: true,
+                    opacity: 0.85
+                });
+
+                for (let i = 0; i < 3; i++) {
+                    const mesh = new THREE.Mesh(padGeo, padMat);
+                    mesh.rotation.x = -Math.PI / 2;
+                    const laneX = lanes[Math.floor(Math.random() * lanes.length)];
+                    mesh.position.set(laneX, 0.04, -70 - i * 95);
+                    this.scene.add(mesh);
+                    this.boostPads.push({ mesh, triggered: false });
+                }
+            }
+
+            showToast(msg, colorClass = 'cyan') {
+                const banner = document.getElementById('toast-banner');
+                const text = document.getElementById('toast-text');
+                text.textContent = msg;
+
+                if (colorClass === 'rose') {
+                    text.className = 'px-5 py-2 rounded-full bg-rose-500/25 border border-rose-400 text-rose-200 font-bold text-sm sm:text-base shadow-lg backdrop-blur-md';
+                } else if (colorClass === 'amber') {
+                    text.className = 'px-5 py-2 rounded-full bg-amber-500/25 border border-amber-400 text-amber-200 font-bold text-sm sm:text-base shadow-lg backdrop-blur-md';
+                } else {
+                    text.className = 'px-5 py-2 rounded-full bg-cyan-500/25 border border-cyan-400 text-cyan-200 font-bold text-sm sm:text-base shadow-lg backdrop-blur-md';
+                }
+
+                banner.style.opacity = '1';
+                clearTimeout(this.toastTimeout);
+                this.toastTimeout = setTimeout(() => {
+                    banner.style.opacity = '0';
+                }, 1600);
+            }
+
+            startGame() {
+                this.sound.init();
+                if (this.state === 'MENU' || this.state === 'GAMEOVER') {
+                    this.speed = 0;
+                    this.carX = 0;
+                    this.carVelX = 0;
+                    this.distance = 0;
+                    this.score = 0;
+                    this.recordMaxSpeed = 0;
+                    this.nitro = 100;
+                    this.hp = 100;
+                    this.invincibleTimer = 0;
+                    this.currentZoneIdx = 0;
+                    this.applyZoneTheme(0);
+                    this.resetEntities();
+                }
+
+                this.state = 'PLAYING';
+                document.getElementById('overlay-screen').classList.add('hidden');
+                document.getElementById('btn-pause').textContent = '⏸ 일시정지';
+            }
+
+            togglePause() {
+                if (this.state === 'PLAYING') {
+                    this.state = 'PAUSED';
+                    const overlay = document.getElementById('overlay-screen');
+                    document.getElementById('overlay-title').textContent = '일시 정지';
+                    document.getElementById('overlay-subtitle').textContent = '패드의 Start 버튼 또는 아래 버튼을 눌러 주행을 계속하세요.';
+                    document.getElementById('result-box').classList.add('hidden');
+                    document.getElementById('btn-start').textContent = '계속 주행하기';
+                    overlay.classList.remove('hidden');
+                    document.getElementById('btn-pause').textContent = '▶ 계속하기';
+                } else if (this.state === 'PAUSED') {
+                    this.startGame();
+                }
+            }
+
+            triggerGameOver() {
+                this.state = 'GAMEOVER';
+                this.gamepad.vibrate(400, 0.9, 1.0);
+                const overlay = document.getElementById('overlay-screen');
+                document.getElementById('overlay-title').textContent = '차량 대파 - 주행 종료';
+                document.getElementById('overlay-subtitle').textContent = '멋진 주행이었습니다! 다시 도전하여 최고 기록을 경신해 보세요.';
+
+                document.getElementById('final-score').textContent = Math.floor(this.score).toLocaleString();
+                document.getElementById('final-dist').textContent = this.distance.toFixed(2) + ' km';
+                document.getElementById('final-maxspeed').textContent = Math.round(this.recordMaxSpeed) + ' km/h';
+                document.getElementById('result-box').classList.remove('hidden');
+
+                document.getElementById('btn-start').textContent = '다시 주행하기 (패드 A / Enter)';
+                overlay.classList.remove('hidden');
+            }
+
+            applyZoneTheme(idx) {
+                const z = this.zones[idx % this.zones.length];
+                this.scene.fog.color.setHex(z.fog);
+                this.renderer.setClearColor(z.skyTop);
+                this.leftRailMat.color.setHex(z.line);
+                this.rightRailMat.color.setHex(z.grid);
+                document.getElementById('hud-zone').textContent = z.name;
+            }
+
+            bindEvents() {
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    this.keys[e.code] = true;
+                    if (e.code === 'Enter' && this.state !== 'PLAYING') {
+                        this.startGame();
+                    } else if (e.code === 'Escape' || e.code === 'KeyP') {
+                        if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+                            this.togglePause();
+                        }
+                    }
+                });
+
+                window.addEventListener('keyup', (e) => {
+                    this.keys[e.code] = false;
+                });
+
+                document.getElementById('btn-start').addEventListener('click', () => this.startGame());
+                document.getElementById('btn-pause').addEventListener('click', () => this.togglePause());
+
+                document.getElementById('btn-sound').addEventListener('click', () => {
+                    this.sound.init();
+                    const isOn = this.sound.toggle();
+                    document.getElementById('sound-icon').textContent = isOn ? '🔊' : '🔇';
+                });
+
+                // 모바일 터치 버튼 바인딩
+                const bindTouch = (id, prop) => {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    const start = (e) => { e.preventDefault(); this.touchInput[prop] = true; };
+                    const end = (e) => { e.preventDefault(); this.touchInput[prop] = false; };
+                    el.addEventListener('touchstart', start, { passive: false });
+                    el.addEventListener('touchend', end);
+                    el.addEventListener('mousedown', start);
+                    el.addEventListener('mouseup', end);
+                    el.addEventListener('mouseleave', end);
+                };
+                bindTouch('touch-left', 'left');
+                bindTouch('touch-right', 'right');
+                bindTouch('touch-accel', 'accel');
+                bindTouch('touch-brake', 'brake');
+                bindTouch('touch-boost', 'boost');
+            }
+
+            getCombinedControls() {
+                const pad = this.gamepad.poll();
+
+                // 키보드 입력 병합
+                let kbSteer = 0;
+                if (this.keys['ArrowLeft'] || this.keys['KeyA'] || this.touchInput.left) kbSteer -= 1;
+                if (this.keys['ArrowRight'] || this.keys['KeyD'] || this.touchInput.right) kbSteer += 1;
+
+                const kbThrottle = (this.keys['ArrowUp'] || this.keys['KeyW'] || this.touchInput.accel) ? 1 : 0;
+                const kbBrake = (this.keys['ArrowDown'] || this.keys['KeyS'] || this.touchInput.brake) ? 1 : 0;
+                const kbBoost = Boolean(this.keys['Space'] || this.keys['ShiftLeft'] || this.touchInput.boost);
+
+                const steer = Math.abs(pad.steer) > 0.01 ? pad.steer : kbSteer;
+                const throttle = Math.max(pad.throttle, kbThrottle);
+                const brake = Math.max(pad.brake, kbBrake);
+                const boost = pad.boost || kbBoost;
+
+                // UI 실시간 입력 모니터 업데이트
+                const stickEl = document.getElementById('stick-indicator');
+                if (stickEl) {
+                    stickEl.style.transform = `translateX(${steer * 9}px)`;
+                }
+                document.getElementById('accel-bar').style.width = `${Math.round(throttle * 100)}%`;
+                document.getElementById('accel-val').textContent = `${Math.round(throttle * 100)}%`;
+                document.getElementById('brake-bar').style.width = `${Math.round(brake * 100)}%`;
+                document.getElementById('brake-val').textContent = `${Math.round(brake * 100)}%`;
+
+                // 패드 Start 버튼 또는 메뉴에서 A 버튼으로 시작/일시정지 처리
+                if (pad.startPressed) {
+                    if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+                        this.togglePause();
+                    } else {
+                        this.startGame();
+                    }
+                } else if (this.state !== 'PLAYING' && pad.throttle > 0.85) {
+                    // 메뉴/게임오버 상태에서 A버튼이나 RT를 꾹 누르면 바로 시작
+                    this.startGame();
+                }
+
+                return { steer, throttle, brake, boost };
+            }
+
+            update(dt) {
+                const ctrl = this.getCombinedControls();
+
+                if (this.state !== 'PLAYING') {
+                    this.sound.updateEngine(0, false, false);
+                    // 메뉴 화면에서도 배경 도로가 은은하게 흐르도록 연출
+                    this.scrollWorld(25 * dt);
+                    return;
+                }
+
+                // 니트로 부스트 판정
+                const canBoost = ctrl.boost && this.nitro > 2 && ctrl.throttle > 0.1;
+                if (canBoost) {
+                    if (!this.isBoosting) {
+                        this.sound.playBoost();
+                        this.gamepad.vibrate(120, 0.3, 0.5);
+                    }
+                    this.isBoosting = true;
+                    this.nitro = Math.max(0, this.nitro - 28 * dt);
+                } else {
+                    this.isBoosting = false;
+                    this.nitro = Math.min(100, this.nitro + 8.5 * dt);
+                }
+
+                // 가속 및 감속 물리
+                const currentTopSpeed = this.isBoosting ? this.boostMaxSpeed : this.maxSpeed;
+                if (ctrl.throttle > 0) {
+                    const accelRate = (this.isBoosting ? 165 : 105) * ctrl.throttle;
+                    this.speed += accelRate * dt;
+                } else {
+                    // 자연 공기 저항 감속
+                    this.speed -= 42 * dt;
+                }
+
+                if (ctrl.brake > 0) {
+                    this.speed -= 195 * ctrl.brake * dt;
+                    this.tailLightMat.color.setHex(0xff99aa);
+                } else {
+                    this.tailLightMat.color.setHex(0xef4444);
+                }
+
+                this.speed = Math.max(0, Math.min(currentTopSpeed, this.speed));
+                if (this.speed > this.recordMaxSpeed) {
+                    this.recordMaxSpeed = this.speed;
+                }
+
+                // 조향 물리 (속도가 있을 때 부드러운 관성 조향)
+                const steerResponsiveness = 13.5;
+                const speedFactor = Math.min(1, this.speed / 45 + 0.25);
+                const targetVelX = ctrl.steer * steerResponsiveness * speedFactor;
+                this.carVelX += (targetVelX - this.carVelX) * Math.min(1, 12 * dt);
+                this.carX += this.carVelX * dt;
+
+                // 도로 경계 충돌 처리
+                const maxOffset = this.roadWidth / 2 - 1.35;
+                if (Math.abs(this.carX) > maxOffset) {
+                    this.carX = Math.sign(this.carX) * maxOffset;
+                    this.carVelX *= -0.3;
+                    this.speed *= 0.96;
+                    this.gamepad.vibrate(60, 0.25, 0.25);
+                }
+
+                // 차량 비주얼 애니메이션 (기울기, 바퀴 회전, 부스트 불꽃)
+                this.playerCar.position.x = this.carX;
+                this.playerCar.rotation.z = -this.carVelX * 0.022;
+                this.playerCar.rotation.y = -this.carVelX * 0.015;
+
+                this.wheels.forEach(w => {
+                    w.rotation.x -= (this.speed * 0.12) * dt;
+                });
+
+                this.flameLeft.visible = this.isBoosting;
+                this.flameRight.visible = this.isBoosting;
+                if (this.isBoosting) {
+                    const scale = 0.85 + Math.random() * 0.45;
+                    this.flameLeft.scale.set(1, 1, scale);
+                    this.flameRight.scale.set(1, 1, scale);
+                }
+
+                // 카메라 다이내믹 FOV & 추적
+                const targetFov = 62 + (this.speed / this.boostMaxSpeed) * 20;
+                this.camera.fov += (targetFov - this.camera.fov) * 6 * dt;
+                this.camera.updateProjectionMatrix();
+                this.camera.position.x += (this.carX * 0.65 - this.camera.position.x) * 8 * dt;
+
+                // 거리 및 점수 업데이트
+                const worldMove = this.speed * 0.48 * dt;
+                this.distance += (this.speed / 3600) * dt * 12; // 아케이드 체감 거리 배율
+                this.score += this.speed * dt * (this.isBoosting ? 2.2 : 1.0);
+
+                // 1.5km마다 도로 테마 변경
+                const newZoneIdx = Math.floor(this.distance / 1.5) % this.zones.length;
+                if (newZoneIdx !== this.currentZoneIdx) {
+                    this.currentZoneIdx = newZoneIdx;
+                    this.applyZoneTheme(this.currentZoneIdx);
+                    this.showToast(`🌐 구역 진입: ${this.zones[this.currentZoneIdx].name}`, 'cyan');
+                }
+
+                // 월드 오브젝트 이동 및 충돌 판정
+                this.scrollWorld(worldMove);
+                this.updateTrafficAndBoosts(dt, worldMove);
+
+                // 무적 깜빡임 타이머
+                if (this.invincibleTimer > 0) {
+                    this.invincibleTimer -= dt;
+                    this.playerCar.visible = Math.floor(this.invincibleTimer * 16) % 2 === 0;
+                } else {
+                    this.playerCar.visible = true;
+                }
+
+                // 엔진 사운드 업데이트
+                this.sound.updateEngine(this.speed / this.maxSpeed, this.isBoosting, true);
+
+                // HUD DOM 갱신
+                document.getElementById('speed-display').textContent = Math.round(this.speed);
+                document.getElementById('hud-distance').textContent = this.distance.toFixed(2);
+                document.getElementById('hud-score').textContent = Math.floor(this.score).toLocaleString();
+                document.getElementById('nitro-bar').style.width = `${Math.round(this.nitro)}%`;
+                document.getElementById('nitro-pct').textContent = `${Math.round(this.nitro)}%`;
+                document.getElementById('hp-bar').style.width = `${Math.max(0, Math.round(this.hp))}%`;
+                document.getElementById('hp-pct').textContent = `${Math.max(0, Math.round(this.hp))}%`;
+            }
+
+            scrollWorld(moveDist) {
+                // 차선 이동
+                for (let s of this.roadStripes) {
+                    s.position.z += moveDist;
+                    if (s.position.z > 15) {
+                        s.position.z -= 280;
+                    }
+                }
+                // 가로등 기둥 이동
+                for (let p of this.sceneryProps) {
+                    p.position.z += moveDist;
+                    if (p.position.z > 15) {
+                        p.position.z -= 286;
+                    }
+                }
+            }
+
+            updateTrafficAndBoosts(dt, playerMoveDist) {
+                const lanes = [-6, -2, 2, 6];
+
+                // 1. 부스트 패드 처리
+                for (let pad of this.boostPads) {
+                    pad.mesh.position.z += playerMoveDist;
+
+                    // 플레이어와 부스트 패드 충돌 검사
+                    const dz = Math.abs(pad.mesh.position.z - 0);
+                    const dx = Math.abs(pad.mesh.position.x - this.carX);
+                    if (!pad.triggered && dz < 3.2 && dx < 1.9) {
+                        pad.triggered = true;
+                        this.nitro = Math.min(100, this.nitro + 45);
+                        this.speed = Math.min(this.boostMaxSpeed, this.speed + 55);
+                        this.score += 500;
+                        this.sound.playBoost();
+                        this.gamepad.vibrate(140, 0.4, 0.7);
+                        this.showToast('⚡ 부스트 패드 통과! 니트로 충전 +45%', 'amber');
+                    }
+
+                    if (pad.mesh.position.z > 18) {
+                        pad.mesh.position.z = -260 - Math.random() * 60;
+                        pad.mesh.position.x = lanes[Math.floor(Math.random() * lanes.length)];
+                        pad.triggered = false;
+                    }
+                }
+
+                // 2. 일반 주행 차량(장애물) 처리
+                for (let car of this.trafficCars) {
+                    const relativeMove = (this.speed - car.speed) * 0.48 * dt;
+                    car.mesh.position.z += relativeMove;
+
+                    // 추월 보너스 및 화면 밖 리스폰
+                    if (car.mesh.position.z > 18) {
+                        this.score += 150;
+                        car.mesh.position.z = -240 - Math.random() * 80;
+                        car.mesh.position.x = lanes[Math.floor(Math.random() * lanes.length)];
+                    } else if (car.mesh.position.z < -330) {
+                        car.mesh.position.z = 16;
+                    }
+
+                    // AABB 충돌 판정
+                    if (this.invincibleTimer <= 0) {
+                        const dz = Math.abs(car.mesh.position.z - 0);
+                        const dx = Math.abs(car.mesh.position.x - this.carX);
+                        if (dz < 3.7 && dx < 1.75) {
+                            this.hp -= 25;
+                            this.speed *= 0.45;
+                            this.invincibleTimer = 1.4;
+                            this.sound.playCrash();
+                            this.gamepad.vibrate(280, 0.8, 1.0);
+                            this.showToast('💥 차량 충돌! 내구도 -25%', 'rose');
+
+                            // 충돌한 차량 앞으로 밀어냄
+                            car.mesh.position.z -= 28;
+
+                            if (this.hp <= 0) {
+                                this.hp = 0;
+                                document.getElementById('hp-bar').style.width = '0%';
+                                document.getElementById('hp-pct').textContent = '0%';
+                                this.triggerGameOver();
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+
+            animate = (now) => {
+                requestAnimationFrame(this.animate);
+                const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+                this.lastTime = now;
+
+                this.update(dt);
+                this.renderer.render(this.scene, this.camera);
+            }
+        }
+
+        // 페이지 로드 완료 후 게임 인스턴스 시작
+        window.onload = function () {
+            const game = new NeonDriveGame();
+            requestAnimationFrame(game.animate);
+        };
+    </script>
+</body>
+</html>

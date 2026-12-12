@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>최단 경로 배달 대작전</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f2f5f8, #12151b);
+  --card: light-dark(#ffffff, #1c212b);
+  --soft: light-dark(#e8edf4, #272e3b);
+  --ink: light-dark(#1a202c, #f1f5f9);
+  --sub: light-dark(#5a6578, #9ba6ba);
+  --line: light-dark(#1f2736, #3c4659);
+  --pri: #2563eb;
+  --acc: #f97316;
+  --gold: #eab308;
+  --ok: #16a34a;
+  --bad: #dc2626;
+  --shadow: light-dark(rgba(26,32,44,.88), rgba(0,0,0,.65));
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  line-height: 1.45;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  padding: 10px 10px calc(24px + env(safe-area-inset-bottom));
+}
+h1, h2, h3, .jua { font-family: Jua, Pretendard, sans-serif; font-weight: 400; }
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 2.5px solid var(--line);
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--shadow);
+  transition: transform .1s, box-shadow .1s;
+}
+button:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--shadow);
+}
+button:disabled { opacity: .45; cursor: not-allowed; }
+
+.app {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.brand { display: flex; align-items: center; gap: 9px; }
+.logo {
+  width: 38px; height: 38px; border-radius: 11px;
+  background: var(--acc); border: 2.5px solid var(--line);
+  box-shadow: 3px 3px 0 var(--shadow);
+  display: grid; place-items: center; font-size: 20px;
+}
+.brand h1 { margin: 0; font-size: clamp(19px, 4.5vw, 25px); line-height: 1.1; }
+.brand .sub { font-size: 12px; color: var(--sub); }
+.top-btns { display: flex; align-items: center; gap: 6px; }
+.icon-btn {
+  min-height: 36px; padding: 0 10px; font-size: 13px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.star-pill {
+  padding: 5px 10px; border-radius: 99px; background: var(--card);
+  border: 2.5px solid var(--line); font-weight: 700; font-size: 13px;
+  white-space: nowrap;
+}
+
+.guide-banner {
+  background: light-dark(#eff6ff, #1a2740);
+  border: 2px solid var(--pri);
+  border-radius: 14px;
+  padding: 9px 12px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.guide-banner b { color: var(--pri); }
+
+.stages {
+  display: flex; gap: 7px; overflow-x: auto; padding: 2px 2px 5px; scrollbar-width: none;
+}
+.stages::-webkit-scrollbar { display: none; }
+.st-btn {
+  flex: 0 0 auto; min-width: 74px; padding: 6px 9px;
+  border-radius: 12px; text-align: center; font-size: 13px;
+}
+.st-btn.active { background: var(--pri); color: #fff; }
+.st-btn .st-num { font-family: Jua, sans-serif; font-size: 14px; display: block; }
+.st-btn .st-stars { font-size: 11px; color: var(--gold); display: block; }
+.st-btn.active .st-stars { color: #fde047; }
+
+.main-grid {
+  display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start;
+}
+@media (min-width: 820px) {
+  .main-grid { grid-template-columns: minmax(420px, 1.45fr) minmax(290px, .85fr); }
+}
+.panel {
+  background: var(--card); border: 2.5px solid var(--line);
+  border-radius: 18px; box-shadow: 4px 4px 0 var(--shadow); padding: 11px;
+}
+.head-row {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px;
+}
+.head-row h2 { margin: 0; font-size: 18px; }
+.head-row p { margin: 2px 0 0; font-size: 13px; color: var(--sub); }
+.pill {
+  flex-shrink: 0; font-size: 12px; font-weight: 700;
+  padding: 4px 9px; border-radius: 99px; background: var(--soft); border: 1.5px solid var(--line);
+}
+
+.map-box {
+  width: 100%;
+  aspect-ratio: 4 / 3.35;
+  min-height: 310px;
+  background: light-dark(#dcebd4, #17221c);
+  background-image:
+    radial-gradient(light-dark(rgba(22,101,52,.07), rgba(255,255,255,.04)) 2px, transparent 2px);
+  background-size: 22px 22px;
+  border: 2.5px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  position: relative;
+}
+.map-svg {
+  width: 100%; height: 100%; display: block; user-select: none;
+}
+.node-g { cursor: pointer; }
+@keyframes pulseRing {
+  0% { r: 24; opacity: .95; }
+  100% { r: 40; opacity: 0; }
+}
+.pulse-ring {
+  fill: none; stroke: #f97316; stroke-width: 3.5;
+  animation: pulseRing 1.2s ease-out infinite; pointer-events: none;
+}
+.ai-pulse {
+  fill: none; stroke: #2563eb; stroke-width: 4;
+  animation: pulseRing .95s ease-out forwards; pointer-events: none;
+}
+@keyframes dashFlow {
+  to { stroke-dashoffset: -28; }
+}
+.navi-flow {
+  stroke-dasharray: 10 6;
+  animation: dashFlow .65s linear infinite;
+}
+
+.metrics {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 9px;
+}
+.metric {
+  background: var(--soft); border: 2px solid var(--line);
+  border-radius: 12px; padding: 8px 11px;
+}
+.metric .lab { font-size: 12px; color: var(--sub); font-weight: 700; }
+.metric .val { font-size: 21px; font-family: Jua, sans-serif; margin-top: 1px; }
+.metric .val.good { color: var(--ok); }
+.metric .val.warn { color: var(--acc); }
+
+.path-log {
+  background: var(--soft); border: 2px solid var(--line);
+  border-radius: 13px; padding: 9px 11px; min-height: 70px;
+  font-size: 13px; margin: 9px 0;
+}
+.path-chips {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 6px;
+}
+.p-chip {
+  background: var(--card); border: 1.5px solid var(--line); border-radius: 99px;
+  padding: 3px 9px; font-weight: 700; font-size: 12px;
+}
+.p-chip.cur { background: var(--acc); color: #fff; }
+.p-chip.goal { background: var(--ok); color: #fff; }
+
+.status {
+  padding: 9px 12px; border-radius: 12px; background: var(--soft);
+  font-size: 13px; font-weight: 700; margin-bottom: 9px;
+}
+.status.ok { background: light-dark(#dcfce7, #163623); color: light-dark(#15803d, #86efac); }
+.status.bad { background: light-dark(#fee2e2, #3b191d); color: light-dark(#b91c1c, #fca5a5); }
+
+.actions {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+}
+.actions .wide { grid-column: 1 / -1; min-height: 46px; background: var(--pri); color: #fff; font-weight: 700; font-size: 15px; }
+.actions button { min-height: 44px; font-size: 14px; font-weight: 700; }
+.actions .ai-btn { background: light-dark(#fef3c7, #3d3012); }
+
+.ai-explain {
+  margin-top: 9px; padding: 10px 12px; border-radius: 13px;
+  background: light-dark(#eff6ff, #1b2840);
+  border: 2px dashed var(--pri); font-size: 13px;
+  display: none;
+}
+.ai-explain.show { display: block; }
+
+.confetti-layer {
+  position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden;
+}
+.confetti-p {
+  position: absolute; width: 9px; height: 9px; border-radius: 2px;
+  animation: fall 1.35s cubic-bezier(.2,.7,.3,1) forwards;
+}
+@keyframes fall {
+  0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(100vh) rotate(540deg); opacity: 0; }
+}
+
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(15,18,24,.55);
+  backdrop-filter: blur(3px); display: none; place-items: center; padding: 18px; z-index: 50;
+}
+.modal-bg.open { display: grid; }
+.modal {
+  max-width: 390px; width: 100%; background: var(--card);
+  border: 3px solid var(--line); border-radius: 22px;
+  box-shadow: 6px 6px 0 var(--shadow); padding: 22px 20px; text-align: center;
+}
+.modal h2 { margin: 0 0 8px; font-size: 26px; }
+.modal p { margin: 6px 0 14px; font-size: 14px; color: var(--sub); }
+.modal ul { text-align: left; font-size: 14px; padding-left: 18px; margin: 8px 0 16px; }
+.modal li { margin-bottom: 6px; }
+.modal-stars { font-size: 36px; letter-spacing: 6px; color: var(--gold); margin: 6px 0; }
+.modal-actions { display: flex; gap: 8px; }
+.modal-actions button { flex: 1; min-height: 46px; font-weight: 700; }
+.modal-actions .pri { background: var(--pri); color: #fff; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">🛵</div>
+      <div>
+        <h1>최단 경로 배달 대작전</h1>
+        <div class="sub">내비게이션 최단 경로 찾기 AI 대결!</div>
+      </div>
+    </div>
+    <div class="top-btns">
+      <div class="star-pill">⭐ <span id="totalStars">0</span> / 18</div>
+      <button class="icon-btn" id="btnHelp" type="button">❓ 방법</button>
+      <button class="icon-btn" id="btnSound" type="button">🔊 소리</button>
+    </div>
+  </header>
+
+  <div class="guide-banner">
+    <span><b>놀이 방법:</b> 주황색 점선으로 반짝이는 다음 동네를 누르면 🛵 오토바이가 도로를 달려요. <b>가장 적은 시간</b>으로 🏠 집에 도착하세요!</span>
+  </div>
+
+  <nav class="stages" id="stageList" aria-label="스테이지 선택"></nav>
+
+  <main class="main-grid">
+    <section class="panel">
+      <div class="head-row">
+        <div>
+          <h2 id="stTitle">1단계 · 동네 첫 배달</h2>
+          <p id="stDesc">가까워 보이는 길보다 숫자의 합이 작은 길을 찾아보세요!</p>
+        </div>
+        <span class="pill" id="stMode">기초</span>
+      </div>
+
+      <div class="map-box">
+        <svg class="map-svg" id="mapSvg" viewBox="0 0 480 390" aria-label="배달 내비게이션 지도"></svg>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="lab">🛵 내 이동 시간</div>
+          <div class="val mono" id="myCost">0분</div>
+        </div>
+        <div class="metric">
+          <div class="lab">🤖 AI 최단 시간</div>
+          <div class="val mono" id="aiCost">?분</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="status" id="statusBar">지도에서 반짝이는 다음 지점을 눌러 출발하세요!</div>
+
+      <div class="path-log">
+        <div style="font-weight:700;">🗺️ 내비게이션 경로</div>
+        <div class="path-chips" id="pathChips"></div>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="btnUndo">↩️ 한 칸 뒤로</button>
+        <button type="button" id="btnReset">↺ 처음부터</button>
+        <button type="button" class="ai-btn wide" id="btnAiDemo">🤖 AI 다익스트라 탐색 원리 보기</button>
+        <button type="button" class="wide" id="btnNewRand" style="display:none;background:var(--acc);">🎲 새 랜덤 지도 만들기</button>
+      </div>
+
+      <div class="ai-explain" id="aiExplain"></div>
+    </section>
+  </main>
+</div>
+
+<div class="modal-bg" id="modalBg" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-stars" id="mStars">★★★</div>
+    <h2 id="mTitle">배달 완료!</h2>
+    <p id="mDesc"></p>
+    <div class="modal-actions">
+      <button type="button" id="mReplay">다시 도전</button>
+      <button type="button" class="pri" id="mNext">다음 단계 ▶</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="helpBg" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h2>🛵 게임 방법</h2>
+    <ul>
+      <li><b>1. 길 고르기:</b> 오토바이가 있는 곳에서 <b>주황색으로 반짝이는 다음 지점</b>을 누르세요.</li>
+      <li><b>2. 시간 계산:</b> 도로 위의 숫자는 이동하는 데 걸리는 <b>분(시간)</b>이에요. 공사 중인 도로는 시간이 오래 걸려요!</li>
+      <li><b>3. AI와 대결:</b> 🏠 목적지까지 AI가 찾은 최단 시간과 똑같으면 <b>별 3개(★★★)</b>를 받아요.</li>
+      <li><b>4. AI 원리 보기:</b> 헷갈릴 땐 <b>🤖 AI 다익스트라 탐색</b>을 눌러 컴퓨터가 길을 찾는 과정을 구경해 보세요!</li>
+    </ul>
+    <div class="modal-actions">
+      <button type="button" class="pri" id="btnHelpClose">알겠어요!</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const STAGES = [
+    {
+      id: 1, title: "1단계 · 동네 첫 배달", mode: "기초",
+      desc: "가까워 보이는 길보다 숫자의 합이 작은 길을 찾아보세요!",
+      nodes: [
+        { id: "A", label: "가게", icon: "🏪", x: 65, y: 195 },
+        { id: "B", label: "공원", icon: "🌳", x: 190, y: 85 },
+        { id: "C", label: "시장", icon: "🧺", x: 200, y: 295 },
+        { id: "D", label: "학교", icon: "🏫", x: 325, y: 120 },
+        { id: "E", label: "집", icon: "🏠", x: 415, y: 205 }
+      ],
+      edges: [
+        ["A","B",6], ["A","C",2], ["B","D",4], ["C","B",2], ["C","D",5], ["C","E",11], ["D","E",3]
+      ],
+      start: "A", goal: "E", mustVisit: null
+    },
+    {
+      id: 2, title: "2단계 · 공사 구간 우회", mode: "우회로",
+      desc: "직선 도로가 공사 중(12분)이에요! 돌아가면 더 빨라요.",
+      nodes: [
+        { id: "A", label: "치킨집", icon: "🍗", x: 60, y: 195 },
+        { id: "B", label: "사거리", icon: "🚦", x: 180, y: 195 },
+        { id: "C", label: "언덕길", icon: "⛰️", x: 185, y: 75 },
+        { id: "D", label: "강변길", icon: "🌊", x: 205, y: 310 },
+        { id: "E", label: "육교", icon: "🌉", x: 325, y: 100 },
+        { id: "F", label: "집", icon: "🏠", x: 420, y: 195 }
+      ],
+      edges: [
+        ["A","B",3], ["A","C",4], ["A","D",5],
+        ["B","F",12, "공사중"], ["B","C",2],
+        ["C","E",3], ["D","F",9], ["E","F",2]
+      ],
+      start: "A", goal: "F", mustVisit: null
+    },
+    {
+      id: 3, title: "3단계 · 빵 픽업 후 배달!", mode: "경유지",
+      desc: "먼저 빵집(🥐)에 들렀다가 손님 집(🏠)으로 배달하세요!",
+      nodes: [
+        { id: "A", label: "출발", icon: "🏪", x: 60, y: 100 },
+        { id: "B", label: "도서관", icon: "📚", x: 185, y: 75 },
+        { id: "C", label: "빵집", icon: "🥐", x: 145, y: 285 },
+        { id: "D", label: "우체국", icon: "📮", x: 295, y: 175 },
+        { id: "E", label: "아파트", icon: "🏢", x: 325, y: 305 },
+        { id: "F", label: "손님집", icon: "🏠", x: 420, y: 145 }
+      ],
+      edges: [
+        ["A","B",3], ["A","C",5], ["B","D",4], ["B","C",3],
+        ["C","D",3], ["C","E",4], ["D","F",5], ["E","F",3]
+      ],
+      start: "A", goal: "F", mustVisit: "C"
+    },
+    {
+      id: 4, title: "4단계 · 복잡한 도심 교차로", mode: "심화",
+      desc: "갈래길이 많아요! 한 칸씩 작은 숫자만 고르면 함정에 빠져요.",
+      nodes: [
+        { id: "A", label: "출발", icon: "🏪", x: 55, y: 195 },
+        { id: "B", label: "역전", icon: "🚉", x: 145, y: 80 },
+        { id: "C", label: "시청", icon: "🏛️", x: 155, y: 195 },
+        { id: "D", label: "분식", icon: "🍢", x: 155, y: 315 },
+        { id: "E", label: "마트", icon: "🛒", x: 270, y: 100 },
+        { id: "F", label: "병원", icon: "🏥", x: 275, y: 240 },
+        { id: "G", label: "공원", icon: "⛲", x: 355, y: 165 },
+        { id: "H", label: "집", icon: "🏠", x: 430, y: 260 }
+      ],
+      edges: [
+        ["A","B",4], ["A","C",2], ["A","D",5],
+        ["B","E",3], ["C","B",1], ["C","E",6], ["C","F",5],
+        ["D","F",2], ["E","G",4], ["F","G",2], ["F","H",6], ["G","H",3]
+      ],
+      start: "A", goal: "H", mustVisit: null
+    },
+    {
+      id: 5, title: "5단계 · 마스터 9구역", mode: "마스터",
+      desc: "9개의 교차로! 다익스트라 AI와 똑같은 최단 시간을 찾아보세요.",
+      nodes: [
+        { id: "A", label: "본점", icon: "🏪", x: 55, y: 80 },
+        { id: "B", label: "북문", icon: "⛩️", x: 170, y: 60 },
+        { id: "C", label: "서문", icon: "🚪", x: 75, y: 230 },
+        { id: "D", label: "광장", icon: "🧭", x: 185, y: 185 },
+        { id: "E", label: "남문", icon: "🌉", x: 165, y: 315 },
+        { id: "F", label: "연구소", icon: "🔬", x: 300, y: 85 },
+        { id: "G", label: "체육관", icon: "🏀", x: 295, y: 230 },
+        { id: "H", label: "정류장", icon: "🚌", x: 365, y: 320 },
+        { id: "I", label: "목적지", icon: "🏠", x: 425, y: 155 }
+      ],
+      edges: [
+        ["A","B",4], ["A","C",3], ["A","D",7],
+        ["B","F",5], ["B","D",2], ["C","D",2], ["C","E",5],
+        ["D","F",4], ["D","G",3], ["E","G",4], ["E","H",6],
+        ["F","I",5], ["G","F",1], ["G","I",6], ["G","H",2], ["H","I",4]
+      ],
+      start: "A", goal: "I", mustVisit: null
+    },
+    {
+      id: 6, title: "6단계 · 무한 랜덤 지도", mode: "무한 도전",
+      desc: "매번 새로 만들어지는 지도에서 AI 최단 경로에 도전하세요!",
+      random: true
+    }
+  ];
+
+  let curStageIdx = 0;
+  let curData = null;
+  let path = [];
+  let aiRes = null;
+  let animating = false;
+  let scooterPos = { x: 0, y: 0, flip: false };
+  let aiHighlightNodes = new Set();
+  let aiPathEdges = new Set();
+  let soundOn = localStorage.getItem("delivery_sound") !== "off";
+  let audioCtx = null;
+
+  const $ = (s) => document.querySelector(s);
+  const svgEl = $("#mapSvg");
+
+  function playTone(freq, dur = 0.08, type = "sine") {
+    if (!soundOn) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch (_) {}
+  }
+
+  function getStars(id) {
+    const v = Number(localStorage.getItem("delivery_s" + id) || "0");
+    return isNaN(v) ? 0 : Math.min(3, Math.max(0, v));
+  }
+  function saveStars(id, stars) {
+    if (stars > getStars(id)) localStorage.setItem("delivery_s" + id, String(stars));
+    renderStageStrip();
+  }
+
+  function genRandomStage() {
+    const coords = [
+      { id: "A", label: "출발", icon: "🏪", x: 58, y: 195 },
+      { id: "B", label: "북쪽", icon: "🌲", x: 160, y: 80 },
+      { id: "C", label: "중앙", icon: "🧭", x: 175, y: 195 },
+      { id: "D", label: "남쪽", icon: "🌊", x: 165, y: 310 },
+      { id: "E", label: "동북", icon: "🏫", x: 300, y: 90 },
+      { id: "F", label: "시장", icon: "🧺", x: 295, y: 225 },
+      { id: "G", label: "광장", icon: "⛲", x: 345, y: 320 },
+      { id: "H", label: "도착", icon: "🏠", x: 425, y: 185 }
+    ];
+    const pairs = [
+      ["A","B"], ["A","C"], ["A","D"], ["B","C"], ["C","D"],
+      ["B","E"], ["C","E"], ["C","F"], ["D","F"], ["D","G"],
+      ["E","F"], ["F","G"], ["E","H"], ["F","H"], ["G","H"]
+    ];
+    const r = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    const edges = pairs.map(([u, v]) => [u, v, r(1, 9)]);
+    return {
+      id: 6, title: "6단계 · 무한 랜덤 지도", mode: "무한 도전",
+      desc: "매번 새로 만들어지는 지도에서 AI 최단 경로에 도전하세요!",
+      nodes: coords, edges, start: "A", goal: "H", mustVisit: null
+    };
+  }
+
+  function dijkstra(nodes, edges, startId, goalId) {
+    const dist = {}, prev = {}, unvisited = new Set(), adj = {};
+    nodes.forEach((n) => { dist[n.id] = Infinity; prev[n.id] = null; unvisited.add(n.id); adj[n.id] = []; });
+    edges.forEach(([u, v, w]) => { adj[u].push({ to: v, w }); adj[v].push({ to: u, w }); });
+    dist[startId] = 0;
+    const steps = [];
+    while (unvisited.size > 0) {
+      let u = null;
+      for (const id of unvisited) if (u === null || dist[id] < dist[u]) u = id;
+      if (u === null || dist[u] === Infinity) break;
+      unvisited.delete(u);
+      steps.push({ node: u, d: dist[u] });
+      if (u === goalId) break;
+      for (const e of adj[u]) {
+        if (!unvisited.has(e.to)) continue;
+        const alt = dist[u] + e.w;
+        if (alt < dist[e.to]) { dist[e.to] = alt; prev[e.to] = u; }
+      }
+    }
+    const p = [];
+    let cur = goalId;
+    while (cur) { p.unshift(cur); cur = prev[cur]; }
+    return { cost: dist[goalId], path: p, steps };
+  }
+
+  function computeOptimal(data) {
+    if (!data.mustVisit) return dijkstra(data.nodes, data.edges, data.start, data.goal);
+    const p1 = dijkstra(data.nodes, data.edges, data.start, data.mustVisit);
+    const p2 = dijkstra(data.nodes, data.edges, data.mustVisit, data.goal);
+    return { cost: p1.cost + p2.cost, path: p1.path.concat(p2.path.slice(1)), steps: p1.steps.concat(p2.steps) };
+  }
+
+  function edgeKey(a, b) { return a < b ? `${a}-${b}` : `${b}-${a}`; }
+  function getEdgeCost(a, b) {
+    const e = curData.edges.find(([u, v]) => (u === a && v === b) || (u === b && v === a));
+    return e ? e[2] : null;
+  }
+  function calcMyCost() {
+    let sum = 0;
+    for (let i = 0; i < path.length - 1; i++) sum += getEdgeCost(path[i], path[i + 1]) || 0;
+    return sum;
+  }
+
+  function renderStageStrip() {
+    const list = $("#stageList");
+    list.innerHTML = "";
+    let sum = 0;
+    STAGES.forEach((st, idx) => {
+      const s = getStars(st.id); sum += s;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "st-btn" + (idx === curStageIdx ? " active" : "");
+      b.innerHTML = `<span class="st-num">${st.id}단계</span><span class="st-stars">${"★".repeat(s)}${"☆".repeat(3 - s)}</span>`;
+      b.addEventListener("click", () => { if (!animating) loadStage(idx); });
+      list.appendChild(b);
+    });
+    $("#totalStars").textContent = String(sum);
+  }
+
+  function loadStage(idx) {
+    curStageIdx = idx;
+    const raw = STAGES[idx];
+    curData = raw.random ? genRandomStage() : raw;
+    path = [curData.start];
+    aiRes = computeOptimal(curData);
+    aiHighlightNodes.clear();
+    aiPathEdges.clear();
+    const sNode = curData.nodes.find((n) => n.id === curData.start);
+    scooterPos = { x: sNode.x, y: sNode.y, flip: false };
+    $("#aiExplain").classList.remove("show");
+    $("#btnNewRand").style.display = raw.random ? "block" : "none";
+    $("#stTitle").textContent = curData.title;
+    $("#stDesc").textContent = curData.desc;
+    $("#stMode").textContent = curData.mode;
+    $("#aiCost").textContent = `${aiRes.cost}분`;
+    setStatus("지도에서 주황색 점선으로 반짝이는 다음 지점을 눌러 출발하세요!", "");
+    renderAll();
+    renderStageStrip();
+  }
+
+  function setStatus(msg, cls = "") {
+    $("#statusBar").className = "status" + (cls ? " " + cls : "");
+    $("#statusBar").textContent = msg;
+  }
+
+  function scooterSVG() {
+    // Facing right by default; flip horizontally if moving left
+    return `<g id="scooterGrp" transform="translate(${scooterPos.x},${scooterPos.y - 16}) scale(${scooterPos.flip ? -1 : 1},1)">
+      <ellipse cx="0" cy="18" rx="16" ry="5" fill="rgba(0,0,0,0.2)"/>
+      <circle cx="-10" cy="13" r="5.5" fill="#1e293b" stroke="#fff" stroke-width="1.8"/>
+      <circle cx="11" cy="13" r="5.5" fill="#1e293b" stroke="#fff" stroke-width="1.8"/>
+      <path d="M-12 11 L-4 2 L6 2 L12 10 Z" fill="#f97316" stroke="#1e293b" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="-15" y="-2" width="10" height="8" rx="2" fill="#eab308" stroke="#1e293b" stroke-width="1.8"/>
+      <circle cx="3" cy="-5" r="5" fill="#fde68a" stroke="#1e293b" stroke-width="1.8"/>
+      <path d="M-1 -6 A5 5 0 0 1 8 -6 Z" fill="#2563eb" stroke="#1e293b" stroke-width="1.5"/>
+    </g>`;
+  }
+
+  function renderAll() {
+    const curNode = path[path.length - 1];
+    const neighbors = new Set();
+    curData.edges.forEach(([u, v]) => {
+      if (u === curNode) neighbors.add(v);
+      if (v === curNode) neighbors.add(u);
+    });
+
+    const userEdges = new Set();
+    for (let i = 0; i < path.length - 1; i++) userEdges.add(edgeKey(path[i], path[i + 1]));
+
+    const nodeMap = Object.fromEntries(curData.nodes.map((n) => [n.id, n]));
+    let svg = "";
+
+    // 1. Asphalt roads base
+    curData.edges.forEach(([u, v]) => {
+      const n1 = nodeMap[u], n2 = nodeMap[v];
+      svg += `<line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}" stroke="#475569" stroke-width="14" stroke-linecap="round"/>`;
+      svg += `<line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}" stroke="#e2e8f0" stroke-width="2" stroke-dasharray="6 6" opacity="0.75"/>`;
+    });
+
+    // 2. Active navigation overlay + cost badges
+    curData.edges.forEach(([u, v, w, note]) => {
+      const n1 = nodeMap[u], n2 = nodeMap[v];
+      const ek = edgeKey(u, v);
+      const isUser = userEdges.has(ek);
+      const isAi = aiPathEdges.has(ek);
+      if (isUser) {
+        svg += `<line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}" stroke="#f97316" stroke-width="8" stroke-linecap="round"/>`;
+        svg += `<line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}" stroke="#fff" stroke-width="2.5" stroke-linecap="round" class="navi-flow"/>`;
+      }
+      if (isAi) {
+        svg += `<line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}" stroke="#2563eb" stroke-width="6" stroke-linecap="round" opacity="0.88"/>`;
+      }
+      const mx = (n1.x + n2.x) / 2, my = (n1.y + n2.y) / 2;
+      svg += `<g transform="translate(${mx},${my})">
+        <rect x="-17" y="-12" width="34" height="24" rx="9" fill="${isUser ? "#fff7ed" : "#ffffff"}" stroke="${note ? "#dc2626" : isUser ? "#f97316" : "#1e293b"}" stroke-width="2.2"/>
+        <text x="0" y="5" text-anchor="middle" font-size="12.5" font-weight="800" fill="${note ? "#dc2626" : "#0f172a"}">${w}분</text>
+      </g>`;
+      if (note) {
+        svg += `<text x="${mx}" y="${my + 23}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#dc2626">🚧 ${note}</text>`;
+      }
+    });
+
+    // 3. Nodes
+    curData.nodes.forEach((n) => {
+      const isCur = n.id === curNode;
+      const isVisited = path.includes(n.id);
+      const isNext = neighbors.has(n.id) && curNode !== curData.goal && !animating;
+      const isAiVisited = aiHighlightNodes.has(n.id);
+      const isGoal = n.id === curData.goal;
+      const isMust = n.id === curData.mustVisit && !path.includes(n.id);
+
+      let fill = "#ffffff", stroke = "#1e293b";
+      if (isCur) { fill = "#ffedd5"; stroke = "#f97316"; }
+      else if (isGoal) { fill = "#dcfce7"; stroke = "#16a34a"; }
+      else if (isMust) { fill = "#fef3c7"; stroke = "#d97706"; }
+      else if (isAiVisited) { fill = "#dbeafe"; stroke = "#2563eb"; }
+      else if (isVisited) { fill = "#e2e8f0"; }
+
+      svg += `<g class="node-g" data-node="${n.id}">`;
+      if (isNext) svg += `<circle class="pulse-ring" cx="${n.x}" cy="${n.y}" r="24"/>`;
+      if (isAiVisited) svg += `<circle class="ai-pulse" cx="${n.x}" cy="${n.y}" r="24"/>`;
+      svg += `<circle class="nd-ring" cx="${n.x}" cy="${n.y}" r="22" fill="${fill}" stroke="${stroke}" stroke-width="${isCur || isNext ? 3.5 : 2.5}"/>`;
+      svg += `<text x="${n.x}" y="${n.y + 6}" text-anchor="middle" font-size="20">${n.icon}</text>`;
+      svg += `<rect x="${n.x - 24}" y="${n.y + 23}" width="48" height="17" rx="6" fill="rgba(255,255,255,0.92)" stroke="#334155" stroke-width="1"/>`;
+      svg += `<text x="${n.x}" y="${n.y + 35}" text-anchor="middle" font-size="11" font-weight="800" fill="#0f172a">${n.label}</text>`;
+      svg += `</g>`;
+    });
+
+    // 4. Scooter on top
+    svg += scooterSVG();
+
+    svgEl.innerHTML = svg;
+    svgEl.querySelectorAll(".node-g").forEach((g) => {
+      g.addEventListener("click", () => onNodeClick(g.dataset.node));
+    });
+
+    const mc = calcMyCost();
+    const myCostEl = $("#myCost");
+    myCostEl.textContent = `${mc}분`;
+    myCostEl.className = "val mono " + (mc <= aiRes.cost ? "good" : "warn");
+
+    const chips = $("#pathChips");
+    chips.innerHTML = "";
+    path.forEach((id, i) => {
+      const n = nodeMap[id];
+      const sp = document.createElement("span");
+      sp.className = "p-chip" + (i === path.length - 1 ? (id === curData.goal ? " goal" : " cur") : "");
+      sp.textContent = `${n.icon} ${n.label}`;
+      chips.appendChild(sp);
+      if (i < path.length - 1) {
+        const arr = document.createElement("span");
+        arr.textContent = "→"; arr.style.opacity = ".55";
+        chips.appendChild(arr);
+      }
+    });
+  }
+
+  function animateScooter(fromNode, toNode) {
+    return new Promise((resolve) => {
+      const start = performance.now();
+      const dur = 360;
+      const flip = toNode.x < fromNode.x;
+      function frame(now) {
+        const t = Math.min(1, (now - start) / dur);
+        const ease = 1 - Math.pow(1 - t, 3);
+        scooterPos.x = fromNode.x + (toNode.x - fromNode.x) * ease;
+        scooterPos.y = fromNode.y + (toNode.y - fromNode.y) * ease;
+        scooterPos.flip = flip;
+        const grp = $("#scooterGrp");
+        if (grp) {
+          const bounce = Math.sin(t * Math.PI * 3) * 2.5;
+          grp.setAttribute("transform", `translate(${scooterPos.x},${scooterPos.y - 16 - Math.abs(bounce)}) scale(${flip ? -1 : 1},1)`);
+        }
+        if (t < 1) requestAnimationFrame(frame);
+        else resolve();
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  async function onNodeClick(id) {
+    if (animating) return;
+    const cur = path[path.length - 1];
+    if (cur === curData.goal || id === cur) return;
+    const w = getEdgeCost(cur, id);
+    if (w === null) {
+      playTone(210, 0.08, "sawtooth");
+      setStatus("주황색 점선으로 반짝이는 바로 옆 지점만 갈 수 있어요!", "bad");
+      return;
+    }
+
+    const fromNode = curData.nodes.find((n) => n.id === cur);
+    const toNode = curData.nodes.find((n) => n.id === id);
+    animating = true;
+    playTone(540, 0.07);
+    await animateScooter(fromNode, toNode);
+    path.push(id);
+    animating = false;
+    renderAll();
+
+    if (id === curData.goal) {
+      if (curData.mustVisit && !path.includes(curData.mustVisit)) {
+        playTone(240, 0.16, "triangle");
+        setStatus("앗! 빵집(🥐)에 먼저 들르지 않았어요. 한 칸 뒤로 가 보세요!", "bad");
+        return;
+      }
+      const mc = calcMyCost();
+      const diff = mc - aiRes.cost;
+      const stars = diff <= 0 ? 3 : diff <= 3 ? 2 : 1;
+      saveStars(curData.id, stars);
+      playTone(660, 0.09);
+      setTimeout(() => playTone(880, 0.14), 90);
+      setStatus(
+        diff <= 0
+          ? `성공! AI 최단 경로(${aiRes.cost}분)와 똑같이 찾았어요!`
+          : `도착! (${mc}분) — AI 최단 경로(${aiRes.cost}분)보다 ${diff}분 더 걸렸어요.`,
+        "ok"
+      );
+      showWinModal(stars, mc, aiRes.cost);
+    } else {
+      setStatus(`🛵 ${toNode.label} 도착! 지금까지 ${calcMyCost()}분 걸렸어요.`, "");
+    }
+  }
+
+  function burstConfetti() {
+    const layer = document.createElement("div");
+    layer.className = "confetti-layer";
+    const colors = ["#2563eb", "#f97316", "#eab308", "#16a34a", "#8b5cf6"];
+    for (let i = 0; i < 36; i++) {
+      const p = document.createElement("i");
+      p.className = "confetti-p";
+      p.style.left = Math.random() * 100 + "vw";
+      p.style.top = (Math.random() * 15 - 10) + "vh";
+      p.style.background = colors[i % colors.length];
+      p.style.animationDelay = (Math.random() * 0.35) + "s";
+      layer.appendChild(p);
+    }
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 1800);
+  }
+
+  function showWinModal(stars, mc, ac) {
+    burstConfetti();
+    $("#mStars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+    $("#mTitle").textContent = stars === 3 ? "AI와 동점! 최단 경로!" : "배달 완료!";
+    $("#mDesc").textContent =
+      stars === 3
+        ? `정확히 ${mc}분으로 가장 빠른 길을 찾았어요!`
+        : `내 경로 ${mc}분 / AI 최단 경로 ${ac}분이에요. 더 짧은 길에 도전해 볼까요?`;
+    $("#mNext").textContent = curStageIdx >= STAGES.length - 1 ? "새 랜덤 지도" : "다음 단계 ▶";
+    $("#modalBg").classList.add("open");
+  }
+
+  $("#btnUndo").addEventListener("click", () => {
+    if (animating || path.length <= 1) return;
+    path.pop();
+    const cur = curData.nodes.find((n) => n.id === path[path.length - 1]);
+    scooterPos = { x: cur.x, y: cur.y, flip: false };
+    playTone(380, 0.05);
+    setStatus("한 칸 뒤로 돌아왔어요.", "");
+    renderAll();
+  });
+
+  $("#btnReset").addEventListener("click", () => {
+    if (animating) return;
+    path = [curData.start];
+    const sNode = curData.nodes.find((n) => n.id === curData.start);
+    scooterPos = { x: sNode.x, y: sNode.y, flip: false };
+    aiHighlightNodes.clear();
+    aiPathEdges.clear();
+    $("#aiExplain").classList.remove("show");
+    setStatus("출발지로 돌아왔어요!", "");
+    renderAll();
+  });
+
+  $("#btnNewRand").addEventListener("click", () => { if (!animating) loadStage(curStageIdx); });
+
+  $("#btnAiDemo").addEventListener("click", async () => {
+    if (animating) return;
+    animating = true;
+    aiHighlightNodes.clear();
+    aiPathEdges.clear();
+    const box = $("#aiExplain");
+    box.classList.add("show");
+    box.innerHTML = "<b>🤖 다익스트라 탐색 시작!</b> 가까운 지점부터 하나씩 거리를 확정해요…";
+    for (const s of aiRes.steps) {
+      aiHighlightNodes.add(s.node);
+      playTone(500 + s.d * 20, 0.05);
+      renderAll();
+      await new Promise((r) => setTimeout(r, 340));
+    }
+    for (let i = 0; i < aiRes.path.length - 1; i++) aiPathEdges.add(edgeKey(aiRes.path[i], aiRes.path[i + 1]));
+    playTone(880, 0.12);
+    renderAll();
+    const nodeMap = Object.fromEntries(curData.nodes.map((n) => [n.id, n]));
+    box.innerHTML = `<b>✅ AI 최단 경로 (${aiRes.cost}분):</b><br>${aiRes.path.map((id) => nodeMap[id].label).join(" → ")}`;
+    animating = false;
+  });
+
+  $("#btnSound").addEventListener("click", () => {
+    soundOn = !soundOn;
+    localStorage.setItem("delivery_sound", soundOn ? "on" : "off");
+    $("#btnSound").textContent = soundOn ? "🔊 소리" : "🔇 무음";
+    if (soundOn) playTone(660, 0.07);
+  });
+  $("#btnSound").textContent = soundOn ? "🔊 소리" : "🔇 무음";
+
+  $("#btnHelp").addEventListener("click", () => $("#helpBg").classList.add("open"));
+  $("#btnHelpClose").addEventListener("click", () => $("#helpBg").classList.remove("open"));
+
+  $("#mReplay").addEventListener("click", () => {
+    $("#modalBg").classList.remove("open");
+    path = [curData.start];
+    const sNode = curData.nodes.find((n) => n.id === curData.start);
+    scooterPos = { x: sNode.x, y: sNode.y, flip: false };
+    setStatus("다시 도전해 보세요!", "");
+    renderAll();
+  });
+  $("#mNext").addEventListener("click", () => {
+    $("#modalBg").classList.remove("open");
+    loadStage(curStageIdx >= STAGES.length - 1 ? curStageIdx : curStageIdx + 1);
+  });
+
+  loadStage(0);
+})();
+</script>
+</body>
+</html>

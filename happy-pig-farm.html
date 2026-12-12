@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>꿀꿀이 해피 목장! - 애니메이션 돼지 우리 키우기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #7dd3fc;
+        }
+        .font-jua {
+            font-family: 'Jua', sans-serif;
+        }
+        #ranch-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        .wood-panel {
+            background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+            border: 3px solid #92400e;
+            box-shadow: 0 6px 0 #78350f, 0 10px 20px rgba(0, 0, 0, 0.25);
+        }
+        .action-btn {
+            transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.1s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.32);
+        }
+        .action-btn:hover:not(:disabled) {
+            filter: brightness(1.06);
+            transform: translateY(-2px);
+        }
+        .action-btn:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.32);
+        }
+        .action-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+        @keyframes popToast {
+            0% { transform: translate(-50%, 10px) scale(0.9); opacity: 0; }
+            15% { transform: translate(-50%, 0px) scale(1.03); opacity: 1; }
+            85% { transform: translate(-50%, 0px) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -8px) scale(0.95); opacity: 0; }
+        }
+        .toast-anim {
+            animation: popToast 2.2s ease forwards;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-dvh overflow-hidden">
+
+    <!-- 메인 목장 애니메이션 캔버스 -->
+    <canvas id="ranch-canvas"></canvas>
+
+    <!-- 상단 HUD: 재화 / 목장 레벨 / 낮·밤 & 사운드 -->
+    <header class="absolute top-0 left-0 right-0 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
+        <!-- 좌측: 보유 골드 & 목장 정보 -->
+        <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+            <div class="wood-panel rounded-2xl px-3.5 py-2 flex items-center gap-2">
+                <span class="text-2xl">🪙</span>
+                <div>
+                    <div class="text-[10px] font-bold text-amber-800 leading-none">보유 골드</div>
+                    <div id="hud-gold" class="font-jua text-xl sm:text-2xl text-amber-950 leading-tight">500</div>
+                </div>
+            </div>
+
+            <div class="wood-panel rounded-2xl px-3.5 py-2 flex items-center gap-2">
+                <span class="text-2xl">🐷</span>
+                <div>
+                    <div class="text-[10px] font-bold text-amber-800 leading-none">우리 수용량</div>
+                    <div class="font-jua text-lg sm:text-xl text-rose-700 leading-tight">
+                        <span id="hud-pig-count">2</span> / <span id="hud-pig-cap">5</span>마리
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 중앙: 목장 타이틀 & 청결도 게이지 -->
+        <div class="wood-panel rounded-2xl px-4 py-1.5 hidden md:flex items-center gap-4 pointer-events-auto">
+            <div class="font-jua text-xl text-amber-900">🏡 꿀꿀이 해피 목장 Lv.<span id="hud-ranch-lv">1</span></div>
+            <div class="h-6 w-px bg-amber-300"></div>
+            <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-amber-900">✨ 우리 청결도</span>
+                <div class="w-28 h-3.5 bg-amber-950/20 rounded-full overflow-hidden border border-amber-700">
+                    <div id="hud-clean-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-200" style="width: 100%;"></div>
+                </div>
+                <span id="hud-clean-pct" class="font-jua text-sm text-emerald-800">100%</span>
+            </div>
+        </div>
+
+        <!-- 우측: 도감 / 낮·밤 전환 / 사운드 -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-dex" type="button" class="wood-panel action-btn px-3 py-2 rounded-2xl font-jua text-sm sm:text-base text-amber-950 flex items-center gap-1 cursor-pointer">
+                <span>📖</span>
+                <span>돼지도감</span>
+            </button>
+            <button id="btn-weather" type="button" class="wood-panel action-btn px-3 py-2 rounded-2xl font-jua text-sm sm:text-base text-amber-950 cursor-pointer" title="낮/노을/밤 분위기 전환">
+                ☀️ 낮
+            </button>
+            <button id="btn-sound" type="button" class="wood-panel action-btn px-3 py-2 rounded-2xl font-jua text-base text-amber-950 cursor-pointer" title="효과음 켜기/끄기">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- 중앙 플로팅 토스트 메시지 -->
+    <div id="toast-layer" class="fixed top-20 left-1/2 z-40 pointer-events-none"></div>
+
+    <!-- 선택된 돼지 상세 정보 말풍선 카드 (돼지 클릭 시 표시) -->
+    <div id="pig-inspector" class="hidden absolute top-20 right-3 sm:right-5 wood-panel rounded-3xl p-4 w-64 sm:w-72 z-20">
+        <div class="flex items-center justify-between border-b-2 border-amber-300/70 pb-2 mb-2.5">
+            <div class="flex items-center gap-2">
+                <span id="insp-emoji" class="text-3xl">🐷</span>
+                <div>
+                    <div id="insp-name" class="font-jua text-lg text-amber-950 leading-none">아기 꿀꿀이</div>
+                    <span id="insp-stage" class="text-[11px] font-bold text-rose-600">아기 단계 (성장 10%)</span>
+                </div>
+            </div>
+            <button id="btn-close-insp" type="button" class="w-7 h-7 rounded-full bg-amber-200 hover:bg-amber-300 font-bold text-amber-900 text-xs cursor-pointer">✕</button>
+        </div>
+
+        <div class="space-y-2 text-xs font-bold text-amber-900 mb-3">
+            <div>
+                <div class="flex justify-between mb-0.5">
+                    <span>🍎 포만감</span>
+                    <span id="insp-hunger-txt">80%</span>
+                </div>
+                <div class="w-full h-2.5 bg-amber-950/15 rounded-full overflow-hidden">
+                    <div id="insp-hunger-bar" class="h-full bg-orange-500 transition-all" style="width: 80%;"></div>
+                </div>
+            </div>
+            <div>
+                <div class="flex justify-between mb-0.5">
+                    <span>💖 행복도</span>
+                    <span id="insp-happy-txt">90%</span>
+                </div>
+                <div class="w-full h-2.5 bg-amber-950/15 rounded-full overflow-hidden">
+                    <div id="insp-happy-bar" class="h-full bg-pink-500 transition-all" style="width: 90%;"></div>
+                </div>
+            </div>
+            <div>
+                <div class="flex justify-between mb-0.5">
+                    <span>⭐ 성장도 (출하 가능: 100%)</span>
+                    <span id="insp-growth-txt">10%</span>
+                </div>
+                <div class="w-full h-2.5 bg-amber-950/15 rounded-full overflow-hidden">
+                    <div id="insp-growth-bar" class="h-full bg-emerald-500 transition-all" style="width: 10%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+            <button id="btn-pet-pig" type="button" class="action-btn py-2 rounded-xl bg-pink-500 text-white font-jua text-sm cursor-pointer">
+                💕 쓰다듬기
+            </button>
+            <button id="btn-sell-pig" type="button" class="action-btn py-2 rounded-xl bg-amber-500 text-slate-950 font-jua text-sm cursor-pointer">
+                💰 출하 (+300G)
+            </button>
+        </div>
+    </div>
+
+    <!-- 하단 컨트롤 독: 먹이주기 / 청소하기 / 아기돼지 입양 / 목장 확장 -->
+    <footer class="absolute bottom-0 left-0 right-0 p-3 sm:p-4 flex flex-col items-center pointer-events-none z-10">
+        <!-- 모바일용 청결도 미니 바 -->
+        <div class="md:hidden wood-panel rounded-full px-3.5 py-1 mb-2 flex items-center gap-2 pointer-events-auto">
+            <span class="text-[11px] font-bold text-amber-900">✨ 청결도</span>
+            <div class="w-24 h-2.5 bg-amber-950/20 rounded-full overflow-hidden">
+                <div id="hud-clean-bar-mobile" class="h-full bg-emerald-500" style="width: 100%;"></div>
+            </div>
+            <span id="hud-clean-pct-mobile" class="font-jua text-xs text-emerald-800">100%</span>
+        </div>
+
+        <div class="w-full max-w-4xl grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 pointer-events-auto">
+            <!-- 1. 먹이 뿌리기 -->
+            <button id="btn-feed" type="button" class="action-btn rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-amber-400 to-orange-500 border-2 border-amber-200 text-slate-950 flex flex-col items-center justify-center cursor-pointer">
+                <div class="flex items-center gap-1.5 font-jua text-lg sm:text-xl">
+                    <span>🍎</span>
+                    <span>먹이 뿌리기</span>
+                </div>
+                <span class="text-[11px] font-black text-amber-950/90">비용: 30 골드</span>
+            </button>
+
+            <!-- 2. 우리 청소하기 -->
+            <button id="btn-clean" type="button" class="action-btn rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-emerald-400 to-teal-600 border-2 border-emerald-200 text-white flex flex-col items-center justify-center cursor-pointer">
+                <div class="flex items-center gap-1.5 font-jua text-lg sm:text-xl">
+                    <span>🧹</span>
+                    <span>반짝 청소하기</span>
+                </div>
+                <span class="text-[11px] font-bold text-emerald-100">무료 · 행복도 UP!</span>
+            </button>
+
+            <!-- 3. 아기 돼지 입양 -->
+            <button id="btn-adopt" type="button" class="action-btn rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-pink-400 to-rose-600 border-2 border-pink-200 text-white flex flex-col items-center justify-center cursor-pointer">
+                <div class="flex items-center gap-1.5 font-jua text-lg sm:text-xl">
+                    <span>🍼</span>
+                    <span>아기돼지 입양</span>
+                </div>
+                <span id="adopt-cost-label" class="text-[11px] font-bold text-pink-100">비용: 150 골드</span>
+            </button>
+
+            <!-- 4. 우리 확장 & 장난감 업그레이드 -->
+            <button id="btn-upgrade" type="button" class="action-btn rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-sky-400 to-indigo-600 border-2 border-sky-200 text-white flex flex-col items-center justify-center cursor-pointer">
+                <div class="flex items-center gap-1.5 font-jua text-lg sm:text-xl">
+                    <span>🏡</span>
+                    <span>목장 확장</span>
+                </div>
+                <span id="upgrade-cost-label" class="text-[11px] font-bold text-sky-100">비용: 600 골드</span>
+            </button>
+        </div>
+    </footer>
+
+    <!-- 희귀 돼지 도감 모달 -->
+    <div id="dex-modal" class="hidden absolute inset-0 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="wood-panel rounded-3xl max-w-lg w-full p-5 sm:p-6">
+            <div class="flex items-center justify-between border-b-2 border-amber-300 pb-3 mb-4">
+                <h2 class="font-jua text-2xl sm:text-3xl text-amber-950">📖 꿀꿀이 품종 도감</h2>
+                <button id="btn-close-dex" type="button" class="w-9 h-9 rounded-full bg-amber-200 hover:bg-amber-300 font-bold text-amber-950 cursor-pointer">✕</button>
+            </div>
+            <p class="text-xs sm:text-sm text-amber-900 font-bold mb-3">
+                아기 돼지를 입양할 때 확률적으로 다양한 희귀 품종이 태어납니다! 다 자란 돼지(100%)를 클릭해 출하하면 높은 골드를 얻습니다.
+            </p>
+            <div id="dex-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-72 overflow-y-auto pr-1"></div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 꿀꿀이 해피 목장! (Piggy Happy Ranch)
+         * - HTML5 Canvas 60FPS 프레임 애니메이션 & 프로시저럴 캐릭터 리깅
+         * - 걷기 바운스, 귀 펄럭임, 꼬리 흔들기, 먹이 냠냠 애니메이션, 진흙탕 뒹굴기, 잠자기 Zzz 연출
+         * - Web Audio API 귀여운 꿀꿀이 효과음 및 코인/청소 사운드
+         */
+
+        // ==========================================
+        // 1. 돼지 품종 데이터 (도감 & 성장 가치)
+        // ==========================================
+        const PIG_BREEDS = [
+            {
+                id: 'pinky',
+                name: '분홍 아기돼지',
+                rarity: '일반',
+                bodyColor: '#fda4af',
+                bellyColor: '#fecdd3',
+                snoutColor: '#fb7185',
+                earColor: '#f43f5e',
+                sellValue: 320,
+                weight: 45,
+                accessory: 'none'
+            },
+            {
+                id: 'spotted',
+                name: '얼룩이 점박이',
+                rarity: '일반',
+                bodyColor: '#fff1f2',
+                bellyColor: '#ffe4e6',
+                snoutColor: '#fda4af',
+                earColor: '#334155',
+                sellValue: 420,
+                weight: 28,
+                accessory: 'spots'
+            },
+            {
+                id: 'choco',
+                name: '초코 멧돼지',
+                rarity: '희귀',
+                bodyColor: '#92400e',
+                bellyColor: '#b45309',
+                snoutColor: '#d97706',
+                earColor: '#451a03',
+                sellValue: 650,
+                weight: 15,
+                accessory: 'stripes'
+            },
+            {
+                id: 'flower',
+                name: '꽃잎 공주돼지',
+                rarity: '희귀',
+                bodyColor: '#f9a8d4',
+                bellyColor: '#fbcfe8',
+                snoutColor: '#f472b6',
+                earColor: '#ec4899',
+                sellValue: 780,
+                weight: 8,
+                accessory: 'flower'
+            },
+            {
+                id: 'golden',
+                name: '황금 복돼지',
+                rarity: '전설',
+                bodyColor: '#facc15',
+                bellyColor: '#fef08a',
+                snoutColor: '#eab308',
+                earColor: '#ca8a04',
+                sellValue: 1500,
+                weight: 4,
+                accessory: 'crown'
+            }
+        ];
+
+        // ==========================================
+        // 2. 귀여운 목장 효과음 엔진 (Web Audio API)
+        // ==========================================
+        class RanchSound {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            playOink() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                // 두 번 꿀꿀거리는 귀여운 저음 스윕
+                [0, 0.13].forEach((offset, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    const base = idx === 0 ? 150 : 175;
+                    osc.frequency.setValueAtTime(base, now + offset);
+                    osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + offset + 0.06);
+                    osc.frequency.exponentialRampToValueAtTime(base * 0.85, now + offset + 0.11);
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.value = 420;
+
+                    gain.gain.setValueAtTime(0.16, now + offset);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.11);
+
+                    osc.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + offset);
+                    osc.stop(now + offset + 0.12);
+                });
+            }
+            playCoin() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                [987.77, 1318.51].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.07);
+                    gain.gain.setValueAtTime(0.14, now + i * 0.07);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.25);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + i * 0.07);
+                    osc.stop(now + i * 0.07 + 0.26);
+                });
+            }
+            playClean() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.05);
+                    gain.gain.setValueAtTime(0.11, now + i * 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.16);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + i * 0.05);
+                    osc.stop(now + i * 0.05 + 0.17);
+                });
+            }
+            playFeed() {
+                if (this.muted) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(360, now);
+                osc.frequency.exponentialRampToValueAtTime(620, now + 0.12);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+        }
+
+        // ==========================================
+        // 3. 메인 돼지 우리 애니메이션 & 육성 시뮬레이터
+        // ==========================================
+        class PiggyRanchGame {
+            constructor() {
+                this.canvas = document.getElementById('ranch-canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.sound = new RanchSound();
+
+                // 목장 상태
+                this.gold = 500;
+                this.ranchLevel = 1;
+                this.maxCapacity = 5;
+                this.cleanliness = 100;
+                this.weatherIdx = 0; // 0: 낮, 1: 노을, 2: 별밤
+                this.unlockedBreeds = new Set(['pinky', 'spotted']);
+
+                // 목장 내 엔티티
+                this.pigs = [];
+                this.foods = [];
+                this.poops = [];
+                this.particles = [];
+                this.clouds = [];
+                this.butterflies = [];
+                this.selectedPigId = null;
+
+                // 진흙탕 및 여물통 위치 (화면 비율 기반)
+                this.penBounds = { left: 0.12, right: 0.88, top: 0.34, bottom: 0.78 };
+
+                this.initEnvironment();
+                this.spawnInitialPigs();
+                this.bindEvents();
+                this.resize();
+                this.updateHUD();
+
+                this.lastTime = performance.now();
+                requestAnimationFrame(this.loop);
+            }
+
+            initEnvironment() {
+                for (let i = 0; i < 6; i++) {
+                    this.clouds.push({
+                        x: Math.random() * 1400,
+                        y: 45 + Math.random() * 110,
+                        scale: 0.7 + Math.random() * 0.6,
+                        speed: 12 + Math.random() * 14
+                    });
+                }
+                for (let i = 0; i < 5; i++) {
+                    this.butterflies.push({
+                        x: 0.2 + Math.random() * 0.6,
+                        y: 0.35 + Math.random() * 0.35,
+                        phase: Math.random() * Math.PI * 2,
+                        color: i % 2 === 0 ? '#fef08a' : '#f9a8d4'
+                    });
+                }
+            }
+
+            spawnInitialPigs() {
+                this.createPig(PIG_BREEDS[0], 0.38, 0.52, 25);
+                this.createPig(PIG_BREEDS[1], 0.62, 0.58, 10);
+            }
+
+            pickRandomBreed() {
+                const totalWeight = PIG_BREEDS.reduce((sum, b) => sum + b.weight, 0);
+                let r = Math.random() * totalWeight;
+                for (const b of PIG_BREEDS) {
+                    if (r < b.weight) return b;
+                    r -= b.weight;
+                }
+                return PIG_BREEDS[0];
+            }
+
+            createPig(breed, normX, normY, initialGrowth = 0) {
+                const pig = {
+                    id: crypto.randomUUID(),
+                    breed,
+                    nx: normX,
+                    ny: normY,
+                    targetNx: normX,
+                    targetNy: normY,
+                    facing: Math.random() < 0.5 ? 1 : -1,
+                    state: 'IDLE', // IDLE, WALK, EAT, MUD, SLEEP
+                    stateTimer: 1 + Math.random() * 2,
+                    walkPhase: Math.random() * Math.PI * 2,
+                    eatChewTimer: 0,
+                    muddy: false,
+                    hunger: 75,
+                    happiness: 85,
+                    growth: initialGrowth, // 0 ~ 100
+                    poopCooldown: 14 + Math.random() * 12,
+                    coinDropCooldown: 6 + Math.random() * 5,
+                    squashX: 1,
+                    squashY: 1
+                };
+                this.pigs.push(pig);
+                this.unlockedBreeds.add(breed.id);
+                return pig;
+            }
+
+            resize() {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.canvas.width = this.width * dpr;
+                this.canvas.height = this.height * dpr;
+                this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            showToast(msg) {
+                const layer = document.getElementById('toast-layer');
+                const el = document.createElement('div');
+                el.className = 'toast-anim wood-panel rounded-full px-5 py-2 font-jua text-sm sm:text-base text-amber-950 shadow-xl whitespace-nowrap';
+                el.textContent = msg;
+                layer.appendChild(el);
+                setTimeout(() => el.remove(), 2250);
+            }
+
+            spawnParticles(x, y, emoji, count = 6) {
+                for (let i = 0; i < count; i++) {
+                    const angle = -Math.PI * Math.random();
+                    const spd = 45 + Math.random() * 95;
+                    this.particles.push({
+                        x,
+                        y,
+                        vx: Math.cos(angle) * spd,
+                        vy: Math.sin(angle) * spd - 35,
+                        emoji,
+                        life: 0.9 + Math.random() * 0.4,
+                        maxLife: 1.3,
+                        scale: 0.8 + Math.random() * 0.5
+                    });
+                }
+            }
+
+            // ==========================================
+            // 사용자 액션 (먹이 / 청소 / 입양 / 확장 / 쓰다듬기 / 출하)
+            // ==========================================
+            feedPigs() {
+                const cost = 30;
+                if (this.gold < cost) {
+                    this.showToast('🪙 골드가 부족해요! (필요: 30G)');
+                    return;
+                }
+                this.gold -= cost;
+                this.sound.playFeed();
+
+                const foodItems = ['🍎', '🌽', '🥕', '🍉', '🍓'];
+                for (let i = 0; i < 6; i++) {
+                    this.foods.push({
+                        id: crypto.randomUUID(),
+                        nx: 0.22 + Math.random() * 0.56,
+                        ny: 0.40 + Math.random() * 0.32,
+                        emoji: foodItems[Math.floor(Math.random() * foodItems.length)],
+                        dropY: -60 - Math.random() * 50,
+                        bobPhase: Math.random() * Math.PI * 2
+                    });
+                }
+                this.showToast('🍎 맛있는 간식을 우리에 뿌렸어요!');
+                this.updateHUD();
+            }
+
+            cleanRanch() {
+                this.sound.playClean();
+                const cleanedPoops = this.poops.length;
+                this.poops.forEach(p => {
+                    this.spawnParticles(p.nx * this.width, p.ny * this.height, '✨', 4);
+                });
+                this.poops = [];
+                this.cleanliness = 100;
+
+                this.pigs.forEach(pig => {
+                    pig.muddy = false;
+                    pig.happiness = Math.min(100, pig.happiness + 12);
+                    pig.squashX = 0.85;
+                    pig.squashY = 1.2;
+                });
+
+                if (cleanedPoops > 0) {
+                    const bonus = cleanedPoops * 15;
+                    this.gold += bonus;
+                    this.showToast(`🧹 반짝반짝 청소 완료! 보너스 +${bonus}G 획득!`);
+                } else {
+                    this.showToast('✨ 우리가 이미 깨끗해요! 돼지들이 기뻐합니다!');
+                }
+                this.updateHUD();
+            }
+
+            adoptPig() {
+                const cost = 150 + (this.ranchLevel - 1) * 50;
+                if (this.pigs.length >= this.maxCapacity) {
+                    this.showToast('🏡 우리가 가득 찼어요! [목장 확장]을 눌러주세요.');
+                    return;
+                }
+                if (this.gold < cost) {
+                    this.showToast(`🪙 골드가 부족해요! (필요: ${cost}G)`);
+                    return;
+                }
+
+                this.gold -= cost;
+                const breed = this.pickRandomBreed();
+                const nx = 0.3 + Math.random() * 0.4;
+                const ny = 0.45 + Math.random() * 0.22;
+                const newPig = this.createPig(breed, nx, ny, 0);
+                newPig.squashX = 0.65;
+                newPig.squashY = 1.35;
+
+                this.sound.playOink();
+                this.spawnParticles(nx * this.width, ny * this.height, '💖', 10);
+                this.showToast(`🍼 [${breed.name}](${breed.rarity}) 아기돼지가 태어났어요!`);
+                this.updateHUD();
+            }
+
+            upgradeRanch() {
+                const cost = this.ranchLevel * 600;
+                if (this.gold < cost) {
+                    this.showToast(`🪙 골드가 부족해요! (필요: ${cost}G)`);
+                    return;
+                }
+                this.gold -= cost;
+                this.ranchLevel++;
+                this.maxCapacity += 3;
+                this.sound.playClean();
+                this.spawnParticles(this.width * 0.5, this.height * 0.5, '🎉', 18);
+                this.showToast(`🏡 목장 Lv.${this.ranchLevel} 확장! 최대 ${this.maxCapacity}마리 수용 가능!`);
+                this.updateHUD();
+            }
+
+            petSelectedPig() {
+                const pig = this.pigs.find(p => p.id === this.selectedPigId);
+                if (!pig) return;
+                this.sound.playOink();
+                pig.happiness = Math.min(100, pig.happiness + 15);
+                pig.growth = Math.min(100, pig.growth + 3);
+                pig.squashX = 1.24;
+                pig.squashY = 0.8;
+                this.spawnParticles(pig.nx * this.width, pig.ny * this.height - 35, '💕', 6);
+                this.updateInspector();
+            }
+
+            sellSelectedPig() {
+                const idx = this.pigs.findIndex(p => p.id === this.selectedPigId);
+                if (idx === -1) return;
+                const pig = this.pigs[idx];
+                if (pig.growth < 100) {
+                    this.showToast('⭐ 성장도가 100%가 되어야 출하할 수 있어요!');
+                    return;
+                }
+
+                const reward = Math.round(pig.breed.sellValue * (1 + (this.ranchLevel - 1) * 0.15));
+                this.gold += reward;
+                this.sound.playCoin();
+                this.spawnParticles(pig.nx * this.width, pig.ny * this.height - 25, '🪙', 12);
+                this.showToast(`💰 [${pig.breed.name}] 출하 완료! +${reward.toLocaleString()} 골드!`);
+
+                this.pigs.splice(idx, 1);
+                this.selectedPigId = null;
+                document.getElementById('pig-inspector').classList.add('hidden');
+                this.updateHUD();
+            }
+
+            // ==========================================
+            // UI & 도감 갱신
+            // ==========================================
+            updateHUD() {
+                document.getElementById('hud-gold').textContent = this.gold.toLocaleString();
+                document.getElementById('hud-pig-count').textContent = this.pigs.length;
+                document.getElementById('hud-pig-cap').textContent = this.maxCapacity;
+                document.getElementById('hud-ranch-lv').textContent = this.ranchLevel;
+
+                const cleanPct = Math.round(this.cleanliness);
+                document.getElementById('hud-clean-pct').textContent = `${cleanPct}%`;
+                document.getElementById('hud-clean-bar').style.width = `${cleanPct}%`;
+                document.getElementById('hud-clean-pct-mobile').textContent = `${cleanPct}%`;
+                document.getElementById('hud-clean-bar-mobile').style.width = `${cleanPct}%`;
+
+                const adoptCost = 150 + (this.ranchLevel - 1) * 50;
+                const upgradeCost = this.ranchLevel * 600;
+                document.getElementById('adopt-cost-label').textContent = `비용: ${adoptCost} 골드`;
+                document.getElementById('upgrade-cost-label').textContent = `비용: ${upgradeCost.toLocaleString()} 골드`;
+
+                this.updateInspector();
+            }
+
+            updateInspector() {
+                const panel = document.getElementById('pig-inspector');
+                const pig = this.pigs.find(p => p.id === this.selectedPigId);
+                if (!pig) {
+                    panel.classList.add('hidden');
+                    return;
+                }
+                panel.classList.remove('hidden');
+
+                const g = Math.floor(pig.growth);
+                const stageLabel = g >= 100 ? '👑 황금 성체 (출하 가능!)' : g >= 50 ? '🐷 튼튼한 청소년 돼지' : '🍼 귀여운 아기 돼지';
+
+                document.getElementById('insp-name').textContent = pig.breed.name;
+                document.getElementById('insp-stage').textContent = `${stageLabel} (${g}%)`;
+                document.getElementById('insp-hunger-txt').textContent = `${Math.round(pig.hunger)}%`;
+                document.getElementById('insp-hunger-bar').style.width = `${Math.round(pig.hunger)}%`;
+                document.getElementById('insp-happy-txt').textContent = `${Math.round(pig.happiness)}%`;
+                document.getElementById('insp-happy-bar').style.width = `${Math.round(pig.happiness)}%`;
+                document.getElementById('insp-growth-txt').textContent = `${g}%`;
+                document.getElementById('insp-growth-bar').style.width = `${g}%`;
+
+                const sellBtn = document.getElementById('btn-sell-pig');
+                const reward = Math.round(pig.breed.sellValue * (1 + (this.ranchLevel - 1) * 0.15));
+                if (g >= 100) {
+                    sellBtn.disabled = false;
+                    sellBtn.textContent = `💰 출하 (+${reward}G)`;
+                } else {
+                    sellBtn.disabled = true;
+                    sellBtn.textContent = `성장 중 (${g}%)`;
+                }
+            }
+
+            renderDexModal() {
+                const grid = document.getElementById('dex-grid');
+                grid.innerHTML = '';
+                PIG_BREEDS.forEach(b => {
+                    const unlocked = this.unlockedBreeds.has(b.id);
+                    const card = document.createElement('div');
+                    card.className = `rounded-2xl p-3 border-2 text-center ${
+                        unlocked ? 'bg-white border-amber-400' : 'bg-amber-950/10 border-amber-900/20 opacity-60'
+                    }`;
+                    card.innerHTML = `
+                        <div class="text-3xl mb-1">${unlocked ? '🐷' : '❓'}</div>
+                        <div class="font-jua text-sm text-amber-950">${unlocked ? b.name : '미발견 품종'}</div>
+                        <div class="text-[10px] font-bold ${b.rarity === '전설' ? 'text-amber-600' : b.rarity === '희귀' ? 'text-pink-600' : 'text-slate-600'}">
+                            ${b.rarity} 등급
+                        </div>
+                        <div class="text-[11px] font-black text-emerald-700 mt-1">
+                            출하가: ${b.sellValue}G
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+            }
+
+            bindEvents() {
+                window.addEventListener('resize', () => this.resize());
+
+                document.getElementById('btn-feed').addEventListener('click', () => this.feedPigs());
+                document.getElementById('btn-clean').addEventListener('click', () => this.cleanRanch());
+                document.getElementById('btn-adopt').addEventListener('click', () => this.adoptPig());
+                document.getElementById('btn-upgrade').addEventListener('click', () => this.upgradeRanch());
+
+                document.getElementById('btn-pet-pig').addEventListener('click', () => this.petSelectedPig());
+                document.getElementById('btn-sell-pig').addEventListener('click', () => this.sellSelectedPig());
+                document.getElementById('btn-close-insp').addEventListener('click', () => {
+                    this.selectedPigId = null;
+                    document.getElementById('pig-inspector').classList.add('hidden');
+                });
+
+                document.getElementById('btn-dex').addEventListener('click', () => {
+                    this.renderDexModal();
+                    document.getElementById('dex-modal').classList.remove('hidden');
+                });
+                document.getElementById('btn-close-dex').addEventListener('click', () => {
+                    document.getElementById('dex-modal').classList.add('hidden');
+                });
+
+                document.getElementById('btn-weather').addEventListener('click', () => {
+                    this.weatherIdx = (this.weatherIdx + 1) % 3;
+                    const labels = ['☀️ 낮', '🌅 노을', '🌙 별밤'];
+                    document.getElementById('btn-weather').textContent = labels[this.weatherIdx];
+                });
+
+                document.getElementById('btn-sound').addEventListener('click', () => {
+                    this.sound.muted = !this.sound.muted;
+                    document.getElementById('btn-sound').textContent = this.sound.muted ? '🔇' : '🔊';
+                });
+
+                // 캔버스 클릭 인터랙션 (돼지 터치 쓰다듬기 / 응가 청소 / 바닥 탭 이동)
+                this.canvas.addEventListener('pointerdown', (e) => {
+                    this.sound.init();
+                    const rect = this.canvas.getBoundingClientRect();
+                    const cx = e.clientX - rect.left;
+                    const cy = e.clientY - rect.top;
+
+                    // 1. 응가 클릭 시 즉시 청소
+                    for (let i = this.poops.length - 1; i >= 0; i--) {
+                        const p = this.poops[i];
+                        const px = p.nx * this.width;
+                        const py = p.ny * this.height;
+                        if (Math.hypot(cx - px, cy - py) < 28) {
+                            this.poops.splice(i, 1);
+                            this.gold += 15;
+                            this.sound.playClean();
+                            this.spawnParticles(px, py, '✨', 6);
+                            this.showToast('✨ 응가 청소 보너스 +15G!');
+                            this.updateHUD();
+                            return;
+                        }
+                    }
+
+                    // 2. 돼지 클릭 시 선택 & 쓰다듬기 점프
+                    for (let i = this.pigs.length - 1; i >= 0; i--) {
+                        const pig = this.pigs[i];
+                        const px = pig.nx * this.width;
+                        const py = pig.ny * this.height;
+                        const scale = 0.65 + (pig.growth / 100) * 0.55;
+                        if (Math.hypot(cx - px, cy - (py - 22 * scale)) < 48 * scale) {
+                            this.selectedPigId = pig.id;
+                            this.sound.playOink();
+                            pig.happiness = Math.min(100, pig.happiness + 8);
+                            pig.squashX = 1.25;
+                            pig.squashY = 0.78;
+                            this.spawnParticles(px, py - 35 * scale, '💖', 5);
+                            this.updateInspector();
+                            return;
+                        }
+                    }
+
+                    // 3. 빈 땅 클릭 시 돼지들이 호기심을 갖고 모여듦
+                    const normX = Math.max(this.penBounds.left + 0.04, Math.min(this.penBounds.right - 0.04, cx / this.width));
+                    const normY = Math.max(this.penBounds.top + 0.04, Math.min(this.penBounds.bottom - 0.04, cy / this.height));
+                    if (cx / this.width >= this.penBounds.left && cx / this.width <= this.penBounds.right &&
+                        cy / this.height >= this.penBounds.top && cy / this.height <= this.penBounds.bottom) {
+                        this.spawnParticles(cx, cy, '🌼', 3);
+                        this.pigs.forEach(pig => {
+                            if (pig.state !== 'EAT') {
+                                pig.state = 'WALK';
+                                pig.targetNx = Math.max(this.penBounds.left + 0.04, Math.min(this.penBounds.right - 0.04, normX + (Math.random() - 0.5) * 0.14));
+                                pig.targetNy = Math.max(this.penBounds.top + 0.04, Math.min(this.penBounds.bottom - 0.04, normY + (Math.random() - 0.5) * 0.1));
+                            }
+                        });
+                    }
+                });
+            }
+
+            // ==========================================
+            // 4. 애니메이션 & AI 행동 루프 업데이트
+            // ==========================================
+            update(dt) {
+                // 구름 & 나비 애니메이션
+                for (const c of this.clouds) {
+                    c.x += c.speed * dt;
+                    if (c.x > this.width + 160) c.x = -160;
+                }
+                for (const b of this.butterflies) {
+                    b.phase += dt * 4.5;
+                    b.x += Math.cos(b.phase * 0.4) * 0.015 * dt;
+                    b.y += Math.sin(b.phase * 0.7) * 0.01 * dt;
+                }
+
+                // 먹이 낙하 애니메이션
+                for (const f of this.foods) {
+                    if (f.dropY < 0) {
+                        f.dropY = Math.min(0, f.dropY + 240 * dt);
+                    }
+                    f.bobPhase += dt * 5;
+                }
+
+                // 파티클 업데이트
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.vy += 120 * dt;
+                    p.life -= dt;
+                    if (p.life <= 0) this.particles.splice(i, 1);
+                }
+
+                // 청결도 계산
+                const targetClean = Math.max(10, 100 - this.poops.length * 16);
+                this.cleanliness += (targetClean - this.cleanliness) * Math.min(1, 5 * dt);
+
+                // 각 돼지별 AI 행동 및 프레임 애니메이션 업데이트
+                for (const pig of this.pigs) {
+                    // 스쿼시/스트레치 탄성 복원
+                    pig.squashX += (1 - pig.squashX) * Math.min(1, 12 * dt);
+                    pig.squashY += (1 - pig.squashY) * Math.min(1, 12 * dt);
+
+                    // 포만감 감소 & 성장 계산
+                    pig.hunger = Math.max(0, pig.hunger - 1.4 * dt);
+                    if (pig.hunger > 35 && this.cleanliness > 40) {
+                        const growthSpeed = (1.6 + (pig.happiness / 100) * 1.4) * (1 + (this.ranchLevel - 1) * 0.1);
+                        pig.growth = Math.min(100, pig.growth + growthSpeed * dt);
+                    }
+
+                    // 패시브 골드 드롭 (행복한 돼지가 가끔 코인 생산)
+                    pig.coinDropCooldown -= dt;
+                    if (pig.coinDropCooldown <= 0) {
+                        pig.coinDropCooldown = 8 + Math.random() * 6;
+                        if (pig.happiness >= 60) {
+                            const passiveGold = Math.round((8 + pig.growth * 0.15) * (1 + (this.ranchLevel - 1) * 0.2));
+                            this.gold += passiveGold;
+                            this.spawnParticles(pig.nx * this.width, pig.ny * this.height - 35, '🪙', 2);
+                        }
+                    }
+
+                    // 응가 생성 타이머
+                    pig.poopCooldown -= dt;
+                    if (pig.poopCooldown <= 0 && this.poops.length < 8) {
+                        pig.poopCooldown = 18 + Math.random() * 14;
+                        this.poops.push({
+                            nx: pig.nx,
+                            ny: pig.ny + 0.01
+                        });
+                    }
+
+                    // 1) 주변에 먹이가 떨어져 있으면 최우선으로 달려가서 먹기
+                    if (this.foods.length > 0 && pig.hunger < 96) {
+                        let nearest = this.foods[0];
+                        let bestDist = Infinity;
+                        for (const f of this.foods) {
+                            const d = Math.hypot(f.nx - pig.nx, f.ny - pig.ny);
+                            if (d < bestDist) {
+                                bestDist = d;
+                                nearest = f;
+                            }
+                        }
+
+                        if (bestDist < 0.03) {
+                            // 먹이 도착 -> 냠냠 먹기 애니메이션
+                            pig.state = 'EAT';
+                            pig.eatChewTimer += dt;
+                            pig.walkPhase += dt * 16;
+                            if (pig.eatChewTimer >= 0.75) {
+                                pig.eatChewTimer = 0;
+                                const fIdx = this.foods.indexOf(nearest);
+                                if (fIdx !== -1) this.foods.splice(fIdx, 1);
+                                pig.hunger = Math.min(100, pig.hunger + 28);
+                                pig.happiness = Math.min(100, pig.happiness + 10);
+                                pig.growth = Math.min(100, pig.growth + 6);
+                                pig.squashX = 1.22;
+                                pig.squashY = 0.82;
+                                this.sound.playOink();
+                                this.spawnParticles(pig.nx * this.width, pig.ny * this.height - 30, '💖', 5);
+                                pig.state = 'IDLE';
+                                pig.stateTimer = 1.2;
+                            }
+                        } else {
+                            // 먹이를 향해 종종걸음으로 이동
+                            pig.state = 'WALK';
+                            const dx = nearest.nx - pig.nx;
+                            const dy = nearest.ny - pig.ny;
+                            const dist = Math.hypot(dx, dy);
+                            pig.facing = dx >= 0 ? 1 : -1;
+                            pig.nx += (dx / dist) * 0.14 * dt;
+                            pig.ny += (dy / dist) * 0.11 * dt;
+                            pig.walkPhase += dt * 15;
+                        }
+                        continue;
+                    }
+
+                    // 2) 일반 자율 행동 상태 머신 (IDLE / WALK / MUD / SLEEP)
+                    pig.stateTimer -= dt;
+                    if (pig.state === 'WALK') {
+                        const dx = pig.targetNx - pig.nx;
+                        const dy = pig.targetNy - pig.ny;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist < 0.012 || pig.stateTimer <= 0) {
+                            pig.state = 'IDLE';
+                            pig.stateTimer = 1.2 + Math.random() * 2.2;
+                        } else {
+                            pig.facing = dx >= 0 ? 1 : -1;
+                            pig.nx += (dx / dist) * 0.085 * dt;
+                            pig.ny += (dy / dist) * 0.065 * dt;
+                            pig.walkPhase += dt * 11;
+
+                            // 진흙탕(좌측 하단 영역) 통과 시 신나게 진흙 목욕!
+                            if (Math.hypot(pig.nx - 0.25, pig.ny - 0.65) < 0.08 && !pig.muddy) {
+                                pig.muddy = true;
+                                pig.state = 'MUD';
+                                pig.stateTimer = 2.0;
+                                pig.happiness = Math.min(100, pig.happiness + 12);
+                                this.spawnParticles(pig.nx * this.width, pig.ny * this.height, '💦', 6);
+                            }
+                        }
+                    } else if (pig.state === 'MUD') {
+                        pig.walkPhase += dt * 14;
+                        if (pig.stateTimer <= 0) {
+                            pig.state = 'IDLE';
+                            pig.stateTimer = 1.5;
+                        }
+                    } else if (pig.state === 'SLEEP') {
+                        pig.walkPhase += dt * 2.5;
+                        if (pig.stateTimer <= 0) {
+                            pig.state = 'IDLE';
+                            pig.stateTimer = 1.5;
+                        }
+                    } else {
+                        // IDLE 상태: 숨쉬기 애니메이션 후 다음 행동 결정
+                        pig.walkPhase += dt * 3.5;
+                        if (pig.stateTimer <= 0) {
+                            const roll = Math.random();
+                            if (roll < 0.68) {
+                                pig.state = 'WALK';
+                                pig.targetNx = this.penBounds.left + 0.05 + Math.random() * (this.penBounds.right - this.penBounds.left - 0.1);
+                                pig.targetNy = this.penBounds.top + 0.05 + Math.random() * (this.penBounds.bottom - this.penBounds.top - 0.1);
+                                pig.stateTimer = 3.5;
+                            } else if (roll < 0.88) {
+                                pig.state = 'SLEEP';
+                                pig.stateTimer = 3.2;
+                            } else {
+                                pig.state = 'IDLE';
+                                pig.stateTimer = 1.8;
+                            }
+                        }
+                    }
+                }
+
+                this.updateHUD();
+            }
+
+            // ==========================================
+            // 5. 목장 배경 & 울타리 & 돼지 프레임 애니메이션 렌더링
+            // ==========================================
+            renderBackgroundAndPen() {
+                const ctx = this.ctx;
+                const w = this.width;
+                const h = this.height;
+
+                // 1) 하늘 그라데이션 (낮 / 노을 / 별밤)
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.42);
+                if (this.weatherIdx === 0) {
+                    skyGrad.addColorStop(0, '#38bdf8');
+                    skyGrad.addColorStop(1, '#bae6fd');
+                } else if (this.weatherIdx === 1) {
+                    skyGrad.addColorStop(0, '#7c2d12');
+                    skyGrad.addColorStop(0.5, '#ea580c');
+                    skyGrad.addColorStop(1, '#fde047');
+                } else {
+                    skyGrad.addColorStop(0, '#090d16');
+                    skyGrad.addColorStop(1, '#1e1b4b');
+                }
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, w, h * 0.42);
+
+                // 해 또는 달
+                ctx.save();
+                if (this.weatherIdx === 2) {
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.arc(w * 0.82, h * 0.14, 28, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = this.weatherIdx === 0 ? '#fde047' : '#fb923c';
+                    ctx.beginPath();
+                    ctx.arc(w * 0.82, h * 0.15, 34, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+
+                // 뭉게구름
+                ctx.save();
+                ctx.fillStyle = this.weatherIdx === 2 ? 'rgba(148, 163, 184, 0.25)' : 'rgba(255, 255, 255, 0.85)';
+                for (const c of this.clouds) {
+                    ctx.beginPath();
+                    ctx.arc(c.x, c.y, 24 * c.scale, 0, Math.PI * 2);
+                    ctx.arc(c.x + 22 * c.scale, c.y - 6 * c.scale, 28 * c.scale, 0, Math.PI * 2);
+                    ctx.arc(c.x + 46 * c.scale, c.y, 22 * c.scale, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+
+                // 2) 푸른 언덕 & 목장 초원 바닥
+                const grassGrad = ctx.createLinearGradient(0, h * 0.26, 0, h);
+                if (this.weatherIdx === 2) {
+                    grassGrad.addColorStop(0, '#14532d');
+                    grassGrad.addColorStop(1, '#052e16');
+                } else {
+                    grassGrad.addColorStop(0, '#86efac');
+                    grassGrad.addColorStop(0.25, '#4ade80');
+                    grassGrad.addColorStop(1, '#16a34a');
+                }
+                ctx.fillStyle = grassGrad;
+                ctx.beginPath();
+                ctx.moveTo(0, h * 0.30);
+                ctx.quadraticCurveTo(w * 0.3, h * 0.23, w * 0.65, h * 0.29);
+                ctx.quadraticCurveTo(w * 0.85, h * 0.32, w, h * 0.27);
+                ctx.lineTo(w, h);
+                ctx.lineTo(0, h);
+                ctx.closePath();
+                ctx.fill();
+
+                // 빨간 헛간(사일로) 배경 장식
+                this.renderBarn(w * 0.16, h * 0.28);
+
+                // 3) 돼지 우리 흙바닥 영역
+                const pLeft = w * this.penBounds.left;
+                const pRight = w * this.penBounds.right;
+                const pTop = h * this.penBounds.top;
+                const pBottom = h * this.penBounds.bottom;
+                const pW = pRight - pLeft;
+                const pH = pBottom - pTop;
+
+                ctx.fillStyle = this.weatherIdx === 2 ? '#78350f' : '#d97706';
+                ctx.beginPath();
+                ctx.roundRect(pLeft, pTop, pW, pH, 28);
+                ctx.fill();
+
+                ctx.fillStyle = this.weatherIdx === 2 ? '#92400e' : '#f59e0b';
+                ctx.beginPath();
+                ctx.roundRect(pLeft + 8, pTop + 8, pW - 16, pH - 16, 22);
+                ctx.fill();
+
+                // 진흙탕 웅덩이 (좌측 하단)
+                ctx.fillStyle = '#5c3a21';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.25, h * 0.65, w * 0.08, h * 0.055, -0.1, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#78350f';
+                ctx.beginPath();
+                ctx.ellipse(w * 0.25, h * 0.645, w * 0.065, h * 0.04, -0.1, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 4) 뒤쪽 나무 울타리
+                this.renderFenceRow(pLeft, pRight, pTop);
+            }
+
+            renderBarn(bx, by) {
+                const ctx = this.ctx;
+                ctx.save();
+                ctx.translate(bx, by);
+                // 헛간 본체
+                ctx.fillStyle = '#dc2626';
+                ctx.fillRect(-38, -46, 76, 48);
+                // 지붕
+                ctx.fillStyle = '#7f1d1d';
+                ctx.beginPath();
+                ctx.moveTo(-45, -46);
+                ctx.lineTo(0, -74);
+                ctx.lineTo(45, -46);
+                ctx.closePath();
+                ctx.fill();
+                // 흰색 X자 문
+                ctx.fillStyle = '#fef2f2';
+                ctx.fillRect(-16, -28, 32, 30);
+                ctx.strokeStyle = '#dc2626';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(-14, -26, 28, 26);
+                ctx.beginPath();
+                ctx.moveTo(-14, -26);
+                ctx.lineTo(14, 0);
+                ctx.moveTo(14, -26);
+                ctx.lineTo(-14, 0);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            renderFenceRow(leftX, rightX, y) {
+                const ctx = this.ctx;
+                const posts = Math.max(6, Math.floor((rightX - leftX) / 68));
+                const step = (rightX - leftX) / posts;
+
+                // 가로 나무 판자
+                ctx.fillStyle = '#92400e';
+                ctx.fillRect(leftX, y - 26, rightX - leftX, 7);
+                ctx.fillRect(leftX, y - 13, rightX - leftX, 7);
+
+                // 세로 기둥
+                for (let i = 0; i <= posts; i++) {
+                    const px = leftX + i * step;
+                    ctx.fillStyle = '#78350f';
+                    ctx.beginPath();
+                    ctx.roundRect(px - 6, y - 34, 12, 38, 4);
+                    ctx.fill();
+                }
+            }
+
+            // 개별 돼지 캐릭터 다관절/탄성 프레임 애니메이션 렌더링
+            renderPig(pig) {
+                const ctx = this.ctx;
+                const x = pig.nx * this.width;
+                const y = pig.ny * this.height;
+                const breed = pig.breed;
+
+                // 성장도에 따른 크기 변화 (아기 0.65 -> 성체 1.2)
+                const growthScale = 0.65 + (pig.growth / 100) * 0.55;
+
+                // 걷기 바운스 & 숨쉬기 계산
+                const isMoving = pig.state === 'WALK' || pig.state === 'MUD';
+                const bounceY = isMoving ? Math.abs(Math.sin(pig.walkPhase)) * 7 : Math.sin(pig.walkPhase) * 1.5;
+                const legSwing = isMoving ? Math.sin(pig.walkPhase) * 0.45 : 0;
+                const earFlap = Math.sin(pig.walkPhase * 1.2) * (isMoving ? 0.25 : 0.08);
+                const tailWag = Math.sin(pig.walkPhase * 1.6) * 0.35;
+
+                ctx.save();
+                ctx.translate(x, y);
+
+                // 선택된 돼지 발밑 하이라이트 링
+                if (pig.id === this.selectedPigId) {
+                    ctx.strokeStyle = '#fef08a';
+                    ctx.lineWidth = 3.5;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 4, 42 * growthScale, 15 * growthScale, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                // 발밑 그림자
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+                ctx.beginPath();
+                ctx.ellipse(0, 4, 34 * growthScale, 11 * growthScale, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 좌우 방향 및 탄성 스케일 적용
+                ctx.translate(0, -bounceY);
+                ctx.scale(pig.facing * growthScale * pig.squashX, growthScale * pig.squashY);
+
+                // 1) 꼬불꼬불 꼬리 (뒤쪽)
+                ctx.save();
+                ctx.translate(-30, -24);
+                ctx.rotate(tailWag);
+                ctx.strokeStyle = breed.snoutColor;
+                ctx.lineWidth = 4;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.bezierCurveTo(-10, -8, -14, 4, -6, 6);
+                ctx.bezierCurveTo(-1, 7, -6, -4, -15, -3);
+                ctx.stroke();
+                ctx.restore();
+
+                // 2) 뒷다리 & 앞다리 (걷기 교차 스윙)
+                const drawLeg = (lx, swing) => {
+                    ctx.save();
+                    ctx.translate(lx, -12);
+                    ctx.rotate(swing);
+                    ctx.fillStyle = breed.snoutColor;
+                    ctx.beginPath();
+                    ctx.roundRect(-5, 0, 10, 14, 4);
+                    ctx.fill();
+                    // 발굽
+                    ctx.fillStyle = '#451a03';
+                    ctx.fillRect(-5, 11, 10, 4);
+                    ctx.restore();
+                };
+                drawLeg(-16, -legSwing);
+                drawLeg(14, legSwing);
+
+                // 3) 통통한 몸통
+                ctx.fillStyle = breed.bodyColor;
+                ctx.beginPath();
+                ctx.ellipse(0, -23, 33, 23, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 배 부분 하이라이트
+                ctx.fillStyle = breed.bellyColor;
+                ctx.beginPath();
+                ctx.ellipse(2, -17, 23, 13, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 품종별 무늬 (얼룩이 / 아기 멧돼지 줄무늬)
+                if (breed.accessory === 'spots') {
+                    ctx.fillStyle = '#334155';
+                    ctx.beginPath();
+                    ctx.arc(-10, -29, 7, 0, Math.PI * 2);
+                    ctx.arc(4, -33, 5, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (breed.accessory === 'stripes') {
+                    ctx.strokeStyle = '#fde68a';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(-18, -32);
+                    ctx.lineTo(10, -32);
+                    ctx.moveTo(-20, -25);
+                    ctx.lineTo(12, -25);
+                    ctx.stroke();
+                }
+
+                // 진흙탕 묻은 얼룩
+                if (pig.muddy) {
+                    ctx.fillStyle = 'rgba(92, 58, 33, 0.72)';
+                    ctx.beginPath();
+                    ctx.arc(-8, -16, 9, 0, Math.PI * 2);
+                    ctx.arc(8, -14, 7, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 4) 앞쪽 다리
+                drawLeg(-10, legSwing);
+                drawLeg(20, -legSwing);
+
+                // 5) 머리
+                ctx.fillStyle = breed.bodyColor;
+                ctx.beginPath();
+                ctx.arc(24, -28, 19, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 펄럭이는 귀
+                ctx.save();
+                ctx.translate(16, -42);
+                ctx.rotate(earFlap);
+                ctx.fillStyle = breed.earColor;
+                ctx.beginPath();
+                ctx.ellipse(-2, -6, 6, 10, -0.35, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // 왕관 또는 꽃 장식
+                if (breed.accessory === 'crown') {
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.beginPath();
+                    ctx.moveTo(16, -46);
+                    ctx.lineTo(18, -56);
+                    ctx.lineTo(24, -50);
+                    ctx.lineTo(30, -56);
+                    ctx.lineTo(32, -46);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (breed.accessory === 'flower') {
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.beginPath();
+                    ctx.arc(15, -44, 5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.arc(15, -44, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 오똑한 돼지 코 (먹이 먹을 땐 오물오물 움직임)
+                const chewOffset = pig.state === 'EAT' ? Math.sin(pig.walkPhase * 1.5) * 2 : 0;
+                ctx.fillStyle = breed.snoutColor;
+                ctx.beginPath();
+                ctx.ellipse(41 + chewOffset, -25, 7, 9, 0, 0, Math.PI * 2);
+                ctx.fill();
+                // 콧구멍
+                ctx.fillStyle = '#881337';
+                ctx.beginPath();
+                ctx.arc(40 + chewOffset, -27, 1.6, 0, Math.PI * 2);
+                ctx.arc(43 + chewOffset, -24, 1.6, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 눈 (잠잘 때는 감은 눈 '^ ^', 평소엔 반짝이는 눈)
+                if (pig.state === 'SLEEP') {
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    ctx.arc(28, -31, 4, 0.2, Math.PI - 0.2);
+                    ctx.stroke();
+                } else {
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.arc(28, -32, 3.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(29, -33, 1.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 발그레한 볼터치
+                ctx.fillStyle = 'rgba(244, 63, 94, 0.35)';
+                ctx.beginPath();
+                ctx.ellipse(27, -23, 4.5, 2.8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+
+                // 6) 머리 위 상태 아이콘 (Zzz / 성체 왕관 표시)
+                ctx.save();
+                ctx.textAlign = 'center';
+                if (pig.state === 'SLEEP') {
+                    const floatZ = Math.sin(performance.now() * 0.004) * 4;
+                    ctx.font = 'bold 14px "Jua", sans-serif';
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillText('💤 Zzz...', x, y - 54 * growthScale + floatZ);
+                } else if (pig.growth >= 100) {
+                    ctx.font = 'bold 12px "Jua", sans-serif';
+                    ctx.fillStyle = '#fef08a';
+                    ctx.strokeStyle = '#78350f';
+                    ctx.lineWidth = 3;
+                    ctx.strokeText('👑 출하 가능!', x, y - 52 * growthScale);
+                    ctx.fillText('👑 출하 가능!', x, y - 52 * growthScale);
+                }
+                ctx.restore();
+            }
+
+            render() {
+                const ctx = this.ctx;
+                ctx.clearRect(0, 0, this.width, this.height);
+
+                // 1. 배경 및 돼지 우리 렌더링
+                this.renderBackgroundAndPen();
+
+                // 2. Y좌표 기준 깊이 정렬(Depth Sort)하여 자연스러운 입체감 구현
+                const renderables = [];
+
+                for (const poop of this.poops) {
+                    renderables.push({
+                        y: poop.ny * this.height,
+                        draw: () => {
+                            ctx.font = '24px serif';
+                            ctx.textAlign = 'center';
+                            ctx.fillText('💩', poop.nx * this.width, poop.ny * this.height);
+                        }
+                    });
+                }
+
+                for (const food of this.foods) {
+                    renderables.push({
+                        y: food.ny * this.height,
+                        draw: () => {
+                            const bob = Math.sin(food.bobPhase) * 2.5;
+                            ctx.font = '26px serif';
+                            ctx.textAlign = 'center';
+                            ctx.fillText(food.emoji, food.nx * this.width, food.ny * this.height + food.dropY + bob);
+                        }
+                    });
+                }
+
+                for (const pig of this.pigs) {
+                    renderables.push({
+                        y: pig.ny * this.height,
+                        draw: () => this.renderPig(pig)
+                    });
+                }
+
+                renderables.sort((a, b) => a.y - b.y);
+                for (const item of renderables) {
+                    item.draw();
+                }
+
+                // 3. 앞쪽 울타리 렌더링 (돼지들이 우리 안에 갇힌 입체감)
+                const pLeft = this.width * this.penBounds.left;
+                const pRight = this.width * this.penBounds.right;
+                const pBottom = this.height * this.penBounds.bottom;
+                this.renderFenceRow(pLeft, pRight, pBottom + 8);
+
+                // 4. 나비 & 파티클 이펙트 렌더링
+                for (const b of this.butterflies) {
+                    const bx = b.x * this.width;
+                    const by = b.y * this.height;
+                    const wing = Math.abs(Math.sin(b.phase * 3)) * 6 + 2;
+                    ctx.fillStyle = b.color;
+                    ctx.beginPath();
+                    ctx.ellipse(bx - 3, by, wing, 4, -0.3, 0, Math.PI * 2);
+                    ctx.ellipse(bx + 3, by, wing, 4, 0.3, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                for (const pt of this.particles) {
+                    ctx.save();
+                    ctx.globalAlpha = Math.min(1, pt.life / pt.maxLife);
+                    ctx.font = `${Math.round(20 * pt.scale)}px serif`;
+                    ctx.textAlign = 'center';
+                    ctx.fillText(pt.emoji, pt.x, pt.y);
+                    ctx.restore();
+                }
+            }
+
+            loop = (now) => {
+                requestAnimationFrame(this.loop);
+                const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+                this.lastTime = now;
+
+                this.update(dt);
+                this.render();
+            }
+        }
+
+        window.onload = function () {
+            new PiggyRanchGame();
+        };
+    </script>
+</body>
+</html>
